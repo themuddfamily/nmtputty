@@ -1,0 +1,99 @@
+# Migrating from MTPuTTY
+
+NMT PuTTY can import the common server-tree structure from an MTPuTTY XML
+configuration or exported tree. This is a compatibility reader, not a claim
+that MTPuTTY has a published or stable interchange schema.
+
+The official MTPuTTY
+[FAQ](https://ttyplus.com/multi-tabbed-putty/faq/) says its configuration is
+stored in `mtputty.xml`, normally below the user's TTYPlus application-data
+folder or beside the executable in portable mode. The official
+[changelog](https://ttyplus.com/multi-tabbed-putty/changelog/) records the
+addition of tree import and export in version 1.5. MTPuTTY does not publish a
+schema, so NMT PuTTY recognizes only these observed structures:
+
+- a complete configuration with `MTPutty/Servers/Putty`;
+- an exported tree with `Servers/Putty`;
+- nested `Node` elements whose `Type` is `0` for a folder or `1` for a server.
+
+## What is imported
+
+- folder names and hierarchy;
+- server display name, host, username, protocol, and port;
+- the referenced PuTTY saved-session name;
+- fresh NMT PuTTY IDs for every imported folder and profile.
+
+Connection type values are mapped to Raw, Telnet, Rlogin, SSH, and Serial.
+Profiles with no explicit connection type default to SSH and are counted in the
+preview so they can be reviewed before connecting.
+
+## What is deliberately not imported
+
+- `Password`, `PlainPassword`, or other credential-like fields;
+- `CLParams` or other free-form command lines, because they can contain a
+  password switch or arguments whose meaning cannot be safely reconstructed;
+- scripts, script delays, or login automation;
+- MTPuTTY window layout, hotkeys, application preferences, or open sessions.
+
+NMT PuTTY never decrypts an MTPuTTY password. If a migrated profile needs a
+saved credential, set it explicitly afterward; it will be stored through
+Windows Credential Manager and not in the workspace.
+
+## Import procedure
+
+1. In MTPuTTY, export the server tree, or make a private backup of
+   `mtputty.xml`.
+2. In NMT PuTTY, choose **Server → Import server tree…** and select the XML
+   file.
+3. Review the compatibility summary. It reports imported items, ignored
+   sensitive fields, skipped nodes, and protocols that defaulted to SSH.
+4. Choose a merge mode. “Merge and remap collisions” preserves the current
+   tree and assigns fresh IDs to colliding imported items.
+5. Review migrated profiles before connecting, especially profiles reported as
+   having a defaulted protocol.
+6. Re-enter any optional saved credentials through NMT PuTTY.
+
+The live workspace is not changed by parsing or previewing. Applying a preview
+uses the normal atomic workspace-save path; a save failure restores the
+previous in-memory tree.
+
+## Parser safety boundary
+
+The compatibility reader:
+
+- accepts at most 2 MiB of XML;
+- prohibits DTDs and external entity resolution;
+- limits XML depth, element count, folder count, profile count, and field
+  length;
+- rejects duplicate structured fields and malformed numeric values;
+- ignores MTPuTTY sections outside `Servers/Putty`, including the internal
+  PuTTY-session cache;
+- creates no credential-vault entries and returns no imported secret text.
+
+The Core scenario suite includes sanitized complete-configuration and tree-only
+fixtures under `tests/fixtures/mtputty`. They exercise the file reader as well
+as field mapping, fresh identifiers, ignored internal-cache data, and
+credential/command/script exclusion. The fixtures contain no user data or real
+credential ciphertext.
+
+Because scripts, hostnames, usernames, and server names may themselves be
+sensitive, keep both the source XML and any NMT PuTTY tree export private.
+
+## Upgrading an existing NMT PuTTY workspace
+
+Workspace schema 5 added the per-tab Send Script target choice. Schema 6 adds
+optional `connectionSourceId` and `connectionSourceItemId` provenance to saved
+profiles. Schema-5 and older workspaces remain readable: every legacy tab keeps
+the safe checked default, and every legacy profile initially has no invented
+source identity.
+
+When the user explicitly refreshes a built-in PuTTY or KiTTY source, a legacy
+profile with the same compatible backend and saved-session name can be adopted
+and stamped with that source's stable identity. Sources with the same item ID
+remain independent. Refresh updates source-owned endpoint metadata but preserves
+the local profile name, arguments, script, automatic-login and reconnect
+settings, batch choice, credentials, and tree placement.
+
+The first successful workspace save writes schema 6 atomically. No profile,
+folder, layout, active-tab, or credential-vault data is removed by this
+migration.

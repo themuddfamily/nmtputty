@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>NmTputty.App</RootNamespace>
+    <AssemblyName>nmtputty</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\nmtputty.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Product>NMT PuTTY</Product>
+    <AssemblyTitle>NMT PuTTY</AssemblyTitle>
+    <Description>A modern, customizable multi-tabbed PuTTY session manager.</Description>
+    <Authors>NMT PuTTY contributors</Authors>
+    <Copyright>Copyright © 2026 NMT PuTTY contributors</Copyright>
+    <NeutralLanguage>en-GB</NeutralLanguage>
+    <StartupObject>NmTputty.App.App</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NmTputty.Core\NmTputty.Core.csproj" />
+    <PackageReference Include="Velopack" Version="1.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\LICENSE"
+          Link="LICENSE.txt"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

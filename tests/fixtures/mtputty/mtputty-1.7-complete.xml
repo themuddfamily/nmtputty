@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MTPutty version="1.7">
+  <Globals>
+    <PuttyLocation>C:\Program Files\PuTTY\putty.exe</PuttyLocation>
+    <GUI>
+      <StartPage HideOnTab="1" />
+    </GUI>
+    <General>
+      <TabCaption>1</TabCaption>
+      <NormalTermination>0</NormalTermination>
+      <AbnormalTermination>1</AbnormalTermination>
+      <AbnormalAutoReconnect>0</AbnormalAutoReconnect>
+      <QuitNoConfrim>1</QuitNoConfrim>
+      <CloseSessionNoConfirm>1</CloseSessionNoConfirm>
+      <CloseButtonOnTabs>1</CloseButtonOnTabs>
+      <TabPosition>0</TabPosition>
+    </General>
+    <Advanced>
+      <SaveLayout>0</SaveLayout>
+      <SaveSessions>0</SaveSessions>
+    </Advanced>
+  </Globals>
+  <Servers>
+    <Putty>
+      <Node Type="0">
+        <DisplayName>Production</DisplayName>
+        <Node Type="1">
+          <SavedSession>Default Settings</SavedSession>
+          <DisplayName>Web 01</DisplayName>
+          <UID>{55DF5F51-222D-409A-A8F4-0A0B7D00A5A2}</UID>
+          <ServerName>web01.example.test</ServerName>
+          <PuttyConType>4</PuttyConType>
+          <Port>22</Port>
+          <UserName>operator</UserName>
+          <Password>legacy-secret-canary</Password>
+          <PasswordDelay>0</PasswordDelay>
+          <CLParams>web01.example.test -ssh -l operator</CLParams>
+          <Script>echo legacy-secret-canary</Script>
+          <ScriptDelay>0</ScriptDelay>
+        </Node>
+      </Node>
+    </Putty>
+  </Servers>
+  <Internals>
+    <Putty>
+      <Node Type="1">
+        <DisplayName>Internal cache entry</DisplayName>
+        <ServerName>must-not-import.example.test</ServerName>
+        <PuttyConType>4</PuttyConType>
+      </Node>
+    </Putty>
+  </Internals>
+  <Hotkeys>
+    <NextTab>0</NextTab>
+    <PrevTab>0</PrevTab>
+    <AppSwitch>16576</AppSwitch>
+    <acHideServers>16450</acHideServers>
+    <acHideToolbar>16468</acHideToolbar>
+    <acConnectTo>16459</acConnectTo>
+  </Hotkeys>
+</MTPutty>

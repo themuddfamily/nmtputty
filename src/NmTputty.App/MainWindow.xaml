@@ -1,0 +1,1248 @@
+<Window x:Class="NmTputty.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:lifecycle="clr-namespace:NmTputty.Core.Lifecycle;assembly=NmTputty.Core"
+        xmlns:viewModels="clr-namespace:NmTputty.App.ViewModels"
+        Style="{StaticResource AppWindowStyle}"
+        Title="NMT PuTTY"
+        Width="1240"
+        Height="780"
+        MinWidth="840"
+        MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        SourceInitialized="Window_SourceInitialized"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        StateChanged="Window_StateChanged"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <HierarchicalDataTemplate DataType="{x:Type viewModels:TreeItemViewModel}"
+                                  ItemsSource="{Binding Children}">
+            <Grid Margin="1,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="23" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <CheckBox VerticalAlignment="Center"
+                          IsThreeState="False"
+                          IsChecked="{Binding IsBatchSelected, Mode=TwoWay}"
+                          Tag="{Binding}"
+                          ToolTip="Include in batch connect"
+                          Checked="BatchSelection_Changed"
+                          Unchecked="BatchSelection_Changed" />
+                <TextBlock Grid.Column="1"
+                           VerticalAlignment="Center"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="15"
+                           Foreground="{DynamicResource AccentBrush}"
+                           Text="{Binding Glyph}" />
+                <StackPanel Grid.Column="2">
+                    <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
+                    <TextBlock FontSize="11"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               Text="{Binding Detail}" />
+                </StackPanel>
+            </Grid>
+        </HierarchicalDataTemplate>
+
+        <Style TargetType="{x:Type TreeViewItem}">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="AutomationProperties.HelpText"
+                    Value="{Binding AutomationHelpText}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <ToggleButton x:Name="Expander"
+                                          Width="18"
+                                          Height="24"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          ClickMode="Press"
+                                          Focusable="False"
+                                          IsChecked="{Binding IsExpanded,
+                                                              RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="ExpandGlyph"
+                                                  Width="6"
+                                                  Height="10"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Data="M 0,0 L 5,5 L 0,10"
+                                                  Stroke="{DynamicResource MutedTextBrush}"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeThickness="1.5" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="ExpandGlyph"
+                                                        Property="Data"
+                                                        Value="M 0,0 L 5,5 L 10,0" />
+                                                <Setter TargetName="ExpandGlyph"
+                                                        Property="Width"
+                                                        Value="10" />
+                                                <Setter TargetName="ExpandGlyph"
+                                                        Property="Height"
+                                                        Value="6" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ExpandGlyph"
+                                                        Property="Stroke"
+                                                        Value="{DynamicResource AccentHoverBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <Border x:Name="HeaderSurface"
+                                    Grid.Column="1"
+                                    Margin="0,1"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="3"
+                                    SnapsToDevicePixels="True">
+                                <ContentPresenter x:Name="PART_Header"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"
+                                                  ContentSource="Header"
+                                                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                            </Border>
+
+                            <ItemsPresenter x:Name="ItemsHost"
+                                            Grid.Row="1"
+                                            Grid.Column="1" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander"
+                                        Property="Visibility"
+                                        Value="Hidden" />
+                            </Trigger>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost"
+                                        Property="Visibility"
+                                        Value="Collapsed" />
+                            </Trigger>
+                            <DataTrigger Binding="{Binding SearchMatchKind}"
+                                         Value="Descendant">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentHoverBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding SearchMatchKind}"
+                                         Value="Direct">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource SurfaceAltBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.55" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SessionTabItemStyle" TargetType="{x:Type ListBoxItem}">
+            <Setter Property="AutomationProperties.Name"
+                    Value="{Binding Title}" />
+            <Setter Property="AutomationProperties.HelpText"
+                    Value="{Binding TabAutomationHelpText}" />
+            <Setter Property="AutomationProperties.ItemStatus"
+                    Value="{Binding Status}" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ListBoxItem}">
+                        <Border x:Name="TabBorder"
+                                MinWidth="145"
+                                MaxWidth="260"
+                                Padding="12,7,6,7"
+                                Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="0,0,1,0">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background"
+                                        Value="{DynamicResource SurfaceBrush}" />
+                                <Setter TargetName="TabBorder" Property="BorderThickness" Value="0,3,1,0" />
+                                <Setter TargetName="TabBorder" Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Opacity" Value="0.88" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="UnavailableSessionTemplate"
+                      DataType="{x:Type viewModels:TerminalSessionViewModel}">
+            <Border Background="{DynamicResource WindowBrush}">
+                <StackPanel MaxWidth="430"
+                            Margin="18"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Center">
+                    <Border Width="64"
+                            Height="64"
+                            Margin="0,0,0,16"
+                            HorizontalAlignment="Center"
+                            Background="{DynamicResource SurfaceAltBrush}"
+                            CornerRadius="32">
+                        <TextBlock HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="28"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   Text="!_" />
+                    </Border>
+                    <TextBlock HorizontalAlignment="Center"
+                               FontSize="21"
+                               FontWeight="SemiBold"
+                               Text="{Binding Title}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <TextBlock Margin="0,8,0,0"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               Text="{Binding Status}"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <TextBlock Margin="0,10,0,18"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               Text="This tab is isolated from your other sessions. Retry it or close only this tab."
+                               TextAlignment="Center"
+                               TextWrapping="Wrap" />
+                    <Grid HorizontalAlignment="Stretch">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                AutomationProperties.AutomationId="RetryFailedSessionButton"
+                                AutomationProperties.Name="Retry session"
+                                AutomationProperties.HelpText="Start this failed terminal session again."
+                                Content="Retry"
+                                IsEnabled="{Binding CanRelaunch}"
+                                Tag="{Binding}"
+                                Click="RetrySessionState_Click" />
+                        <Button Grid.Column="2"
+                                AutomationProperties.AutomationId="CloseFailedSessionButton"
+                                AutomationProperties.Name="Close tab"
+                                AutomationProperties.HelpText="Close only this failed terminal tab."
+                                Content="Close"
+                                Tag="{Binding}"
+                                Click="CloseTabButton_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <DockPanel Background="{DynamicResource WindowBrush}">
+        <Menu x:Name="MainMenu" DockPanel.Dock="Top">
+            <Menu.Resources>
+                <Style TargetType="{x:Type Separator}"
+                       BasedOn="{StaticResource MenuSeparatorStyle}" />
+            </Menu.Resources>
+            <MenuItem Header="_Server"
+                      AutomationProperties.AutomationId="ServerMenu">
+                <MenuItem Header="_Connect" InputGestureText="Enter" Click="Connect_Click" />
+                <MenuItem x:Name="ConnectCheckedMenu"
+                          Header="Connect _checked"
+                          InputGestureText="Ctrl+Enter"
+                          Click="ConnectChecked_Click" />
+                <MenuItem x:Name="SetCheckedCredentialsMenu"
+                          Header="Set credential for checked servers…"
+                          IsEnabled="False"
+                          Click="SetCheckedCredentials_Click" />
+                <MenuItem x:Name="QuickConnectMenu"
+                          Header="_Quick connect"
+                          InputGestureText="Ctrl+T"
+                          Click="FocusQuickConnect_Click" />
+                <Separator />
+                <MenuItem Header="Add _server…"
+                          InputGestureText="Ctrl+N"
+                          AutomationProperties.AutomationId="AddServerMenuItem"
+                          AutomationProperties.Name="Add server"
+                          Click="AddServer_Click" />
+                <MenuItem Header="Add _folder…" Click="AddFolder_Click" />
+                <MenuItem Header="_Edit…"
+                          InputGestureText="F2"
+                          AutomationProperties.AutomationId="EditTreeItemMenuItem"
+                          AutomationProperties.Name="Edit selected tree item"
+                          Click="Edit_Click" />
+                <MenuItem x:Name="MoveTreeItemMenu"
+                          Header="_Move to folder…"
+                          AutomationProperties.Name="Move selected tree item to folder"
+                          IsEnabled="False"
+                          Click="MoveTreeItem_Click" />
+                <MenuItem Header="_Duplicate" Click="Duplicate_Click" />
+                <MenuItem Header="_Copy"
+                          InputGestureText="Ctrl+C"
+                          Click="CopyTreeItem_Click" />
+                <MenuItem Header="_Paste"
+                          InputGestureText="Ctrl+V"
+                          Click="PasteTreeItem_Click" />
+                <MenuItem Header="_Delete"
+                          InputGestureText="Delete"
+                          AutomationProperties.AutomationId="DeleteTreeItemMenuItem"
+                          AutomationProperties.Name="Delete selected tree item"
+                          Click="Delete_Click" />
+                <Separator />
+                <MenuItem x:Name="ConnectionSourcesMenu"
+                          Header="Import or _reload saved sessions"
+                          AutomationProperties.AutomationId="ConnectionSourcesMenu"
+                          AutomationProperties.Name="Import or reload saved sessions" />
+                <MenuItem Header="Import server _tree…" Click="ImportTree_Click" />
+                <MenuItem Header="E_xport server tree…" Click="ExportTree_Click" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="Exit_Click" />
+            </MenuItem>
+            <MenuItem Header="_View"
+                      AutomationProperties.AutomationId="ViewMenu">
+                <MenuItem x:Name="ShowServerTreeMenu"
+                          Header="Show server _tree"
+                          IsCheckable="True"
+                          IsChecked="True"
+                          Click="ToggleServerTree_Click" />
+                <MenuItem x:Name="FocusServerTreeMenu"
+                          Header="_Focus server tree"
+                          InputGestureText="Ctrl+Shift+E"
+                          Click="FocusServerTree_Click" />
+                <Separator />
+                <MenuItem Header="Terminal _layout"
+                          AutomationProperties.AutomationId="TerminalLayoutMenu">
+                    <MenuItem x:Name="SingleLayoutMenu"
+                              Header="_Tabbed"
+                              Tag="Single"
+                              IsCheckable="True"
+                              Click="Layout_Click" />
+                    <MenuItem x:Name="GridLayoutMenu"
+                              Header="_Grid"
+                              Tag="Grid"
+                              IsCheckable="True"
+                              Click="Layout_Click" />
+                    <MenuItem x:Name="ColumnsLayoutMenu"
+                              Header="_Columns"
+                              Tag="Columns"
+                              IsCheckable="True"
+                              Click="Layout_Click" />
+                    <MenuItem x:Name="RowsLayoutMenu"
+                              Header="_Rows"
+                              Tag="Rows"
+                              IsCheckable="True"
+                              Click="Layout_Click" />
+                    <MenuItem x:Name="DockedLayoutMenu"
+                              Header="_Docked panes"
+                              Tag="Docked"
+                              IsCheckable="True"
+                              Click="Layout_Click" />
+                    <Separator />
+                    <MenuItem Header="_Reset docked layout"
+                              AutomationProperties.AutomationId="ResetDockedLayoutMenuItem"
+                              AutomationProperties.HelpText="Rebuild docked panes from the current tab order without reconnecting sessions."
+                              Click="ResetDockedLayout_Click" />
+                </MenuItem>
+                <Separator />
+                <MenuItem x:Name="LightThemeMenu"
+                          Header="_Light theme"
+                          Tag="Light"
+                          IsCheckable="True"
+                          AutomationProperties.AutomationId="LightThemeMenuItem"
+                          Click="Theme_Click" />
+                <MenuItem x:Name="DarkThemeMenu"
+                          Header="_Dark theme"
+                          Tag="Dark"
+                          IsCheckable="True"
+                          AutomationProperties.AutomationId="DarkThemeMenuItem"
+                          Click="Theme_Click" />
+                <MenuItem x:Name="SystemThemeMenu"
+                          Header="_System theme"
+                          Tag="System"
+                          IsCheckable="True"
+                          AutomationProperties.AutomationId="SystemThemeMenuItem"
+                          Click="Theme_Click" />
+                <MenuItem x:Name="CustomThemeMenu"
+                          Header="_Custom theme"
+                          Tag="Custom"
+                          IsCheckable="True"
+                          AutomationProperties.AutomationId="CustomThemeMenuItem"
+                          Click="Theme_Click" />
+            </MenuItem>
+            <MenuItem Header="_Session"
+                      AutomationProperties.AutomationId="SessionMenu">
+                <MenuItem Header="_Attach terminal window…"
+                          AutomationProperties.AutomationId="AttachPuttyWindowMenuItem"
+                          AutomationProperties.Name="Attach standalone terminal window"
+                          AutomationProperties.HelpText="Choose a standalone PuTTY or KiTTY window and attach it as a temporary session."
+                          Click="AttachPuttyWindow_Click" />
+                <Separator />
+                <MenuItem x:Name="NextSessionMenu"
+                          Header="_Next session"
+                          InputGestureText="Ctrl+Tab"
+                          Click="NextSession_Click" />
+                <MenuItem x:Name="PreviousSessionMenu"
+                          Header="_Previous session"
+                          InputGestureText="Ctrl+Shift+Tab"
+                          Click="PreviousSession_Click" />
+                <MenuItem x:Name="FocusTerminalMenu"
+                          Header="_Focus terminal"
+                          InputGestureText="Ctrl+OemTilde"
+                          AutomationProperties.AutomationId="FocusTerminalMenuItem"
+                          AutomationProperties.HelpText="Return keyboard focus to the selected connected terminal."
+                          Click="FocusTerminal_Click" />
+                <Separator />
+                <MenuItem x:Name="DuplicateSessionMenu"
+                          Header="_Duplicate tab"
+                          InputGestureText="Ctrl+Shift+D"
+                          Click="DuplicateSession_Click" />
+                <MenuItem x:Name="RenameSessionMenu"
+                          Header="R_ename tab…"
+                          AutomationProperties.AutomationId="RenameSessionMenuItem"
+                          AutomationProperties.Name="Rename selected tab"
+                          AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
+                          Click="RenameSession_Click" />
+                <MenuItem x:Name="MoveSessionEarlierMenu"
+                          Header="Move tab _left"
+                          AutomationProperties.Name="Move selected tab left"
+                          Click="MoveSessionEarlier_Click" />
+                <MenuItem x:Name="MoveSessionLaterMenu"
+                          Header="Move tab _right"
+                          AutomationProperties.Name="Move selected tab right"
+                          Click="MoveSessionLater_Click" />
+                <MenuItem x:Name="DockSessionMenu"
+                          Header="_Dock selected tab"
+                          SubmenuOpened="DockSessionMenu_SubmenuOpened">
+                    <MenuItem Header="No other tabs"
+                              IsEnabled="False" />
+                </MenuItem>
+                <Separator />
+                <MenuItem x:Name="ReconnectSessionMenu"
+                          Header="_Reconnect"
+                          InputGestureText="F5"
+                          Click="Reconnect_Click" />
+                <MenuItem x:Name="PuttySystemMenu"
+                          Header="PuTTY system _menu"
+                          Click="PuttySystemMenu_Click" />
+                <MenuItem x:Name="TerminalSettingsMenu"
+                          Header="Change terminal _settings…"
+                          AutomationProperties.AutomationId="TerminalSettingsMenuItem"
+                          AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
+                          Click="TerminalSettings_Click" />
+                <MenuItem x:Name="DetachSessionMenu"
+                          Header="_Detach"
+                          AutomationProperties.AutomationId="DetachSessionMenuItem"
+                          AutomationProperties.Name="Detach selected session"
+                          AutomationProperties.HelpText="Return the selected terminal to a standalone native window without ending its process."
+                          Click="Detach_Click" />
+                <Separator />
+                <MenuItem x:Name="SendKeyMenu"
+                          Header="Send _key">
+                    <MenuItem Header="_Enter"
+                              Tag="Enter"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="E_scape"
+                              Tag="Escape"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Tab"
+                              Tag="Tab"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Backspace"
+                              Tag="Backspace"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Delete"
+                              Tag="Delete"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Insert"
+                              Tag="Insert"
+                              Click="SendKey_Click" />
+                    <Separator />
+                    <MenuItem Header="_Up"
+                              Tag="Up"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Down"
+                              Tag="Down"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Left"
+                              Tag="Left"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Right"
+                              Tag="Right"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="_Home"
+                              Tag="Home"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="En_d"
+                              Tag="End"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="Page _up"
+                              Tag="PageUp"
+                              Click="SendKey_Click" />
+                    <MenuItem Header="Page do_wn"
+                              Tag="PageDown"
+                              Click="SendKey_Click" />
+                    <Separator />
+                    <MenuItem Header="_Function keys">
+                        <MenuItem Header="F1" Tag="F1" Click="SendKey_Click" />
+                        <MenuItem Header="F2" Tag="F2" Click="SendKey_Click" />
+                        <MenuItem Header="F3" Tag="F3" Click="SendKey_Click" />
+                        <MenuItem Header="F4" Tag="F4" Click="SendKey_Click" />
+                        <MenuItem Header="F5" Tag="F5" Click="SendKey_Click" />
+                        <MenuItem Header="F6" Tag="F6" Click="SendKey_Click" />
+                        <MenuItem Header="F7" Tag="F7" Click="SendKey_Click" />
+                        <MenuItem Header="F8" Tag="F8" Click="SendKey_Click" />
+                        <MenuItem Header="F9" Tag="F9" Click="SendKey_Click" />
+                        <MenuItem Header="F10" Tag="F10" Click="SendKey_Click" />
+                        <MenuItem Header="F11" Tag="F11" Click="SendKey_Click" />
+                        <MenuItem Header="F12" Tag="F12" Click="SendKey_Click" />
+                    </MenuItem>
+                </MenuItem>
+                <MenuItem x:Name="SendCredentialMenu"
+                          Header="Send _credential…"
+                          Click="SendCredential_Click" />
+                <MenuItem x:Name="SendStoredCredentialMenu"
+                          Header="Send _stored credential"
+                          Click="SendStoredCredential_Click" />
+                <MenuItem x:Name="ForgetStoredCredentialMenu"
+                          Header="_Forget stored credential…"
+                          Click="ForgetStoredCredential_Click" />
+                <Separator />
+                <MenuItem x:Name="CloseSessionMenu"
+                          Header="_Close"
+                          InputGestureText="Ctrl+W"
+                          AutomationProperties.AutomationId="CloseSessionMenuItem"
+                          AutomationProperties.Name="Close selected session"
+                          AutomationProperties.HelpText="Close the selected tab, ending an owned terminal or detaching an externally owned window."
+                          Click="CloseSession_Click" />
+            </MenuItem>
+            <MenuItem Header="_Tools"
+                      AutomationProperties.AutomationId="ToolsMenu">
+                <MenuItem x:Name="CommandPaletteMenu"
+                          Header="_Command palette…"
+                          InputGestureText="Ctrl+Shift+P"
+                          AutomationProperties.AutomationId="CommandPaletteMenuItem"
+                          AutomationProperties.Name="Open command palette"
+                          AutomationProperties.HelpText="Search and run an available application command."
+                          Click="CommandPalette_Click" />
+                <Separator />
+                <MenuItem x:Name="SendScriptMenu"
+                          Header="_Send script…"
+                          InputGestureText="Ctrl+Shift+S"
+                          AutomationProperties.AutomationId="SendScriptMenuItem"
+                          Click="SendScript_Click" />
+                <MenuItem Header="_PuTTY configuration…"
+                          AutomationProperties.AutomationId="PuttyConfigurationMenuItem"
+                          Click="PuttyConfiguration_Click" />
+                <Separator />
+                <MenuItem Header="_Hotkeys…"
+                          AutomationProperties.AutomationId="HotkeysMenuItem"
+                          Click="Hotkeys_Click" />
+                <MenuItem Header="_Toolbar actions…"
+                          AutomationProperties.AutomationId="ToolbarActionsMenuItem"
+                          AutomationProperties.Name="Configure toolbar actions"
+                          AutomationProperties.HelpText="Choose and arrange commands shown on the application toolbar."
+                          Click="ToolbarActions_Click" />
+                <MenuItem Header="_Appearance…"
+                          InputGestureText="Ctrl+Shift+,"
+                          Click="ShellSettings_Click" />
+                <MenuItem Header="_Settings…"
+                          AutomationProperties.AutomationId="SettingsMenuItem"
+                          Click="Settings_Click" />
+            </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="_About NMT PuTTY" Click="About_Click" />
+            </MenuItem>
+        </Menu>
+
+        <Border x:Name="Toolbar"
+                DockPanel.Dock="Top"
+                Padding="10,8"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="1" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel x:Name="ToolbarActionsPanel"
+                            AutomationProperties.AutomationId="ToolbarActionsPanel"
+                            AutomationProperties.Name="Configured toolbar actions"
+                            Orientation="Horizontal" />
+
+                <Border Grid.Column="1"
+                        Width="1"
+                        Margin="12,1"
+                        Background="{DynamicResource BorderBrush}" />
+
+                <TextBlock Grid.Column="2"
+                           Margin="0,0,9,0"
+                           VerticalAlignment="Center"
+                           FontWeight="SemiBold"
+                           Text="Quick connect" />
+
+                <Grid Grid.Column="3">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="75" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="130" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="QuickProtocol"
+                              AutomationProperties.AutomationId="QuickProtocolComboBox"
+                              AutomationProperties.Name="Quick connect protocol"
+                              AutomationProperties.HelpText="Connection protocol for this unsaved connection."
+                              SelectionChanged="QuickProtocol_SelectionChanged" />
+                    <TextBox x:Name="QuickHost"
+                             Grid.Column="2"
+                             MinWidth="160"
+                             MaxLength="4096"
+                             AutomationProperties.AutomationId="QuickHostTextBox"
+                             AutomationProperties.Name="Quick connect host"
+                             AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
+                             ToolTip="Hostname or IP address"
+                             KeyDown="QuickHost_KeyDown" />
+                    <TextBox x:Name="QuickPort"
+                             Grid.Column="4"
+                             MaxLength="5"
+                             AutomationProperties.AutomationId="QuickPortTextBox"
+                             AutomationProperties.Name="Quick connect port"
+                             AutomationProperties.HelpText="Port for this unsaved connection."
+                             ToolTip="Port"
+                             Text="22"
+                             KeyDown="QuickHost_KeyDown" />
+                    <TextBox x:Name="QuickUsername"
+                             Grid.Column="6"
+                             MaxLength="4096"
+                             AutomationProperties.AutomationId="QuickUsernameTextBox"
+                             AutomationProperties.Name="Quick connect username"
+                             AutomationProperties.HelpText="Optional username for this unsaved connection."
+                             ToolTip="Username (optional)"
+                             KeyDown="QuickHost_KeyDown" />
+                </Grid>
+
+                <Button Grid.Column="4"
+                        Margin="10,0,0,0"
+                        AutomationProperties.AutomationId="QuickConnectButton"
+                        AutomationProperties.Name="Open quick connection"
+                        AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
+                        Background="{DynamicResource AccentBrush}"
+                        Foreground="White"
+                        BorderBrush="{DynamicResource AccentBrush}"
+                        Content="Open"
+                        Click="QuickConnect_Click" />
+            </Grid>
+        </Border>
+
+        <StatusBar DockPanel.Dock="Bottom"
+                   Background="{DynamicResource SurfaceBrush}"
+                   Foreground="{DynamicResource MutedTextBrush}"
+                   BorderBrush="{DynamicResource BorderBrush}"
+                   BorderThickness="0,1,0,0">
+            <StatusBarItem>
+                <TextBlock x:Name="StatusText"
+                           AutomationProperties.AutomationId="ApplicationStatusText"
+                           AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"
+                           Text="Ready" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock x:Name="WorkspaceText" />
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem ToolTip="Command palette (Ctrl+Shift+P)">
+                <Button Width="28"
+                        Height="22"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="CommandPaletteAccessButton"
+                        AutomationProperties.Name="Open command palette"
+                        AutomationProperties.HelpText="Search and run an available application command. Shortcut Control+Shift+P."
+                        Click="CommandPalette_Click">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Text="&#xE8D2;" />
+                </Button>
+            </StatusBarItem>
+            <StatusBarItem ToolTip="Focus selected terminal">
+                <Button x:Name="FocusTerminalAccessButton"
+                        Width="28"
+                        Height="22"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="FocusTerminalAccessButton"
+                        AutomationProperties.Name="Focus selected terminal"
+                        AutomationProperties.HelpText="Return keyboard focus to the selected connected terminal."
+                        Click="FocusTerminal_Click">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Text="&#xE756;" />
+                </Button>
+            </StatusBarItem>
+            <StatusBarItem ToolTip="Configure application hotkeys">
+                <Button Width="28"
+                        Height="22"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.AutomationId="HotkeysAccessButton"
+                        AutomationProperties.Name="Configure application hotkeys"
+                        AutomationProperties.HelpText="Edit foreground-scoped application hotkeys."
+                        Click="Hotkeys_Click">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Text="&#xE765;" />
+                </Button>
+            </StatusBarItem>
+            <StatusBarItem ToolTip="Application appearance (Ctrl+Shift+,)">
+                <Button x:Name="StatusAppearanceButton"
+                        Width="28"
+                        Height="22"
+                        MinHeight="0"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.Name="Application appearance"
+                        AutomationProperties.HelpText="Open appearance settings. Shortcut Control+Shift+comma."
+                        Click="ShellSettings_Click">
+                    <TextBlock FontFamily="Segoe MDL2 Assets"
+                               FontSize="14"
+                               Text="&#xE713;" />
+                </Button>
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid x:Name="WorkspaceGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="ServerColumn" Width="280" MinWidth="190" />
+                <ColumnDefinition x:Name="ServerSplitterColumn" Width="5" />
+                <ColumnDefinition x:Name="TerminalColumn" Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="ServerPane"
+                    Margin="8,8,3,8"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SearchText"
+                                 Grid.Column="0"
+                                 Padding="28,6,7,6"
+                                 MaxLength="512"
+                                 AutomationProperties.AutomationId="ServerSearchTextBox"
+                                 AutomationProperties.Name="Search servers"
+                                 AutomationProperties.HelpText="Filter servers and show the folders that contain matching results."
+                                 ToolTip="Filter servers"
+                                 TextChanged="SearchText_Changed" />
+                        <TextBlock Grid.Column="0"
+                                   Margin="9,0,0,0"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Left"
+                                   IsHitTestVisible="False"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   Text="&#xE721;" />
+                        <Button x:Name="MoveTreeItemButton"
+                                Grid.Column="1"
+                                MinWidth="72"
+                                Margin="8,0,0,0"
+                                AutomationProperties.AutomationId="MoveTreeItemOpenButton"
+                                AutomationProperties.HelpText="Choose a valid folder for the selected server or folder without using drag and drop."
+                                AutomationProperties.Name="Move selected tree item to folder"
+                                IsEnabled="False"
+                                Click="MoveTreeItem_Click"
+                                Content="Move…" />
+                    </Grid>
+                    <TreeView x:Name="ServerTree"
+                              Margin="7,0,7,7"
+                              AllowDrop="True"
+                              ItemsSource="{Binding TreeRoots}"
+                              SelectedItemChanged="ServerTree_SelectedItemChanged"
+                              MouseDoubleClick="ServerTree_MouseDoubleClick"
+                              PreviewMouseLeftButtonDown="ServerTree_PreviewMouseLeftButtonDown"
+                              MouseMove="ServerTree_MouseMove"
+                              DragOver="ServerTree_DragOver"
+                              Drop="ServerTree_Drop">
+                        <TreeView.ContextMenu>
+                            <ContextMenu>
+                                <ContextMenu.Resources>
+                                    <Style TargetType="{x:Type Separator}"
+                                           BasedOn="{StaticResource MenuSeparatorStyle}" />
+                                </ContextMenu.Resources>
+                                <MenuItem Header="Connect" Click="Connect_Click" />
+                                <Separator />
+                                <MenuItem Header="Add server…" Click="AddServer_Click" />
+                                <MenuItem Header="Add folder…" Click="AddFolder_Click" />
+                                <MenuItem Header="Edit…" Click="Edit_Click" />
+                                <MenuItem x:Name="MoveTreeItemContextMenu"
+                                          Header="Move to folder…"
+                                          AutomationProperties.Name="Move selected tree item to folder"
+                                          IsEnabled="False"
+                                          Click="MoveTreeItem_Click" />
+                                <MenuItem Header="Duplicate" Click="Duplicate_Click" />
+                                <MenuItem Header="Copy" Click="CopyTreeItem_Click" />
+                                <MenuItem Header="Paste" Click="PasteTreeItem_Click" />
+                                <MenuItem Header="Delete" Click="Delete_Click" />
+                            </ContextMenu>
+                        </TreeView.ContextMenu>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter x:Name="ServerSplitter"
+                          Grid.Column="1"
+                          Width="5"
+                          HorizontalAlignment="Stretch"
+                          Background="Transparent" />
+
+            <Grid x:Name="TerminalPane" Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0"
+                      Background="{DynamicResource SurfaceAltBrush}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <ScrollViewer Grid.Column="0"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Disabled">
+                        <ListBox x:Name="SessionStrip"
+                                 AllowDrop="True"
+                                 AutomationProperties.AutomationId="SessionTabList"
+                                 AutomationProperties.Name="Open session tabs"
+                                 AutomationProperties.HelpText="Select, reorder, or inspect the open terminal sessions."
+                                 ItemsSource="{Binding Sessions}"
+                                 ItemContainerStyle="{StaticResource SessionTabItemStyle}"
+                                 SelectionChanged="SessionStrip_SelectionChanged"
+                                 PreviewMouseDown="SessionStrip_PreviewMouseDown"
+                                 PreviewMouseLeftButtonDown="SessionStrip_PreviewMouseLeftButtonDown"
+                                 MouseMove="SessionStrip_MouseMove"
+                                 DragOver="SessionStrip_DragOver"
+                                 Drop="SessionStrip_Drop"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid MouseRightButtonUp="SessionTab_MouseRightButtonUp">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="8"
+                                                 Height="8"
+                                                 Margin="0,0,8,0"
+                                                 VerticalAlignment="Center"
+                                                 ToolTip="{Binding Status}"
+                                                 AutomationProperties.Name="{Binding TabVisualStateLabel}"
+                                                 AutomationProperties.HelpText="{Binding TabAutomationHelpText}">
+                                            <Ellipse.Style>
+                                                <Style TargetType="{x:Type Ellipse}">
+                                                    <Setter Property="Fill"
+                                                            Value="{DynamicResource MutedTextBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TabTone}"
+                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Accent}">
+                                                            <Setter Property="Fill"
+                                                                    Value="{DynamicResource AccentBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TabTone}"
+                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Success}">
+                                                            <Setter Property="Fill"
+                                                                    Value="{DynamicResource SuccessBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TabTone}"
+                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Warning}">
+                                                            <Setter Property="Fill"
+                                                                    Value="{DynamicResource WarningBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TabTone}"
+                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Danger}">
+                                                            <Setter Property="Fill"
+                                                                    Value="{DynamicResource DangerBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
+                                            <TextBlock FontSize="10"
+                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Text="{Binding Status}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2"
+                                                Width="24"
+                                                Height="24"
+                                                MinHeight="0"
+                                                Margin="8,0,0,0"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Content="×"
+                                                FontSize="16"
+                                                Tag="{Binding}"
+                                                ToolTip="Close session"
+                                                AutomationProperties.Name="Close session"
+                                                AutomationProperties.AutomationId="SessionTabCloseButton"
+                                                Visibility="{DynamicResource TabCloseButtonVisibility}"
+                                                Click="CloseTabButton_Click" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </ScrollViewer>
+                    <StackPanel Grid.Column="1"
+                                Margin="8,4,8,4"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal">
+                        <StackPanel x:Name="SessionNavigatorPanel"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal">
+                            <TextBlock Margin="0,0,8,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       Text="Sessions" />
+                            <ComboBox x:Name="SessionNavigator"
+                                      Width="236"
+                                      MinHeight="36"
+                                      AutomationProperties.Name="Open sessions"
+                                      AutomationProperties.HelpText="Select an open terminal session directly."
+                                      ItemsSource="{Binding Sessions}"
+                                      MaxDropDownHeight="420"
+                                      ToolTip="Switch to an open session"
+                                      SelectionChanged="SessionNavigator_SelectionChanged"
+                                      DropDownClosed="SessionNavigator_DropDownClosed">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="{x:Type ComboBoxItem}"
+                                           BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                                        <Setter Property="AutomationProperties.Name"
+                                                Value="{Binding Title}" />
+                                        <Setter Property="AutomationProperties.HelpText"
+                                                Value="{Binding Status}" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid MinWidth="182">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Ellipse Width="8"
+                                                     Height="8"
+                                                     Margin="0,0,8,0"
+                                                     VerticalAlignment="Center"
+                                                     ToolTip="{Binding Status}">
+                                                <Ellipse.Style>
+                                                    <Style TargetType="{x:Type Ellipse}">
+                                                        <Setter Property="Fill"
+                                                                Value="{DynamicResource MutedTextBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding TabTone}"
+                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Accent}">
+                                                                <Setter Property="Fill"
+                                                                        Value="{DynamicResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding TabTone}"
+                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Success}">
+                                                                <Setter Property="Fill"
+                                                                        Value="{DynamicResource SuccessBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding TabTone}"
+                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Warning}">
+                                                                <Setter Property="Fill"
+                                                                        Value="{DynamicResource WarningBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding TabTone}"
+                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Danger}">
+                                                                <Setter Property="Fill"
+                                                                        Value="{DynamicResource DangerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Ellipse.Style>
+                                            </Ellipse>
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Title}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontSize="10"
+                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                           Text="{Binding Status}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <ComboBox x:Name="SendKeySelector"
+                                  Width="104"
+                                  Height="27"
+                                  MinHeight="0"
+                                  Margin="0,0,6,0"
+                                  AutomationProperties.AutomationId="SendKeySelector"
+                                  AutomationProperties.Name="Special key"
+                                  AutomationProperties.HelpText="Choose a special key to send directly to the selected terminal."
+                                  IsEnabled="False"
+                                  ToolTip="Special key">
+                            <ComboBoxItem Content="Enter" Tag="Enter" IsSelected="True" />
+                            <ComboBoxItem Content="Escape" Tag="Escape" />
+                            <ComboBoxItem Content="Tab" Tag="Tab" />
+                            <ComboBoxItem Content="Backspace" Tag="Backspace" />
+                            <ComboBoxItem Content="Delete" Tag="Delete" />
+                            <ComboBoxItem Content="Insert" Tag="Insert" />
+                            <ComboBoxItem Content="Up" Tag="Up" />
+                            <ComboBoxItem Content="Down" Tag="Down" />
+                            <ComboBoxItem Content="Left" Tag="Left" />
+                            <ComboBoxItem Content="Right" Tag="Right" />
+                            <ComboBoxItem Content="Home" Tag="Home" />
+                            <ComboBoxItem Content="End" Tag="End" />
+                            <ComboBoxItem Content="PageUp" Tag="PageUp" />
+                            <ComboBoxItem Content="PageDown" Tag="PageDown" />
+                            <ComboBoxItem Content="F1" Tag="F1" />
+                            <ComboBoxItem Content="F2" Tag="F2" />
+                            <ComboBoxItem Content="F3" Tag="F3" />
+                            <ComboBoxItem Content="F4" Tag="F4" />
+                            <ComboBoxItem Content="F5" Tag="F5" />
+                            <ComboBoxItem Content="F6" Tag="F6" />
+                            <ComboBoxItem Content="F7" Tag="F7" />
+                            <ComboBoxItem Content="F8" Tag="F8" />
+                            <ComboBoxItem Content="F9" Tag="F9" />
+                            <ComboBoxItem Content="F10" Tag="F10" />
+                            <ComboBoxItem Content="F11" Tag="F11" />
+                            <ComboBoxItem Content="F12" Tag="F12" />
+                        </ComboBox>
+                        <Button x:Name="SendSelectedKeyButton"
+                                Width="30"
+                                Height="27"
+                                MinHeight="0"
+                                Margin="0,0,6,0"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceBrush}"
+                                AutomationProperties.AutomationId="SendSelectedKeyButton"
+                                AutomationProperties.Name="Send selected special key"
+                                AutomationProperties.HelpText="Send the chosen special key directly to the selected terminal."
+                                IsEnabled="False"
+                                ToolTip="Send selected special key"
+                                Click="SendSelectedKey_Click">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Text="&#xE72A;" />
+                        </Button>
+                        <Button x:Name="RenameSessionButton"
+                                Width="30"
+                                Height="27"
+                                MinHeight="0"
+                                Margin="0,0,6,0"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceBrush}"
+                                AutomationProperties.AutomationId="RenameSessionButton"
+                                AutomationProperties.Name="Rename selected tab"
+                                AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
+                                IsEnabled="False"
+                                ToolTip="Rename selected tab"
+                                Click="RenameSession_Click">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Text="&#xE70F;" />
+                        </Button>
+                        <Button x:Name="PuttySystemMenuButton"
+                                Width="30"
+                                Height="27"
+                                MinHeight="0"
+                                Margin="0,0,6,0"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceBrush}"
+                                AutomationProperties.Name="PuTTY system menu"
+                                AutomationProperties.HelpText="Open the selected terminal's native PuTTY system menu."
+                                IsEnabled="False"
+                                ToolTip="Open PuTTY system menu"
+                                Click="PuttySystemMenuButton_Click">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Text="&#xE700;" />
+                        </Button>
+                        <Button x:Name="TerminalSettingsButton"
+                                Width="30"
+                                Height="27"
+                                MinHeight="0"
+                                Margin="0,0,6,0"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceBrush}"
+                                AutomationProperties.AutomationId="TerminalSettingsButton"
+                                AutomationProperties.Name="Change selected terminal settings"
+                                AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
+                                IsEnabled="False"
+                                ToolTip="Change selected terminal settings"
+                                Click="TerminalSettings_Click">
+                            <TextBlock FontFamily="Segoe MDL2 Assets"
+                                       FontSize="14"
+                                       Text="&#xE713;" />
+                        </Button>
+                        <Button x:Name="DetachSessionButton"
+                                Width="30"
+                                Height="27"
+                                MinHeight="0"
+                                Padding="0"
+                                Background="{DynamicResource SurfaceBrush}"
+                                AutomationProperties.AutomationId="DetachSessionButton"
+                                AutomationProperties.Name="Detach selected session"
+                                AutomationProperties.HelpText="Detach the selected terminal into its own native window."
+                                IsEnabled="False"
+                                ToolTip="Detach selected session"
+                                Click="Detach_Click">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A7;" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid x:Name="TerminalSurface"
+                      Grid.Row="1"
+                      Margin="8"
+                      Background="#101318"
+                      ClipToBounds="True"
+                      AllowDrop="True"
+                      DragOver="TerminalSurface_DragOver"
+                      DragLeave="TerminalSurface_DragLeave"
+                      Drop="TerminalSurface_Drop">
+                    <Grid x:Name="EmptyState"
+                          Background="{DynamicResource WindowBrush}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Border Width="64"
+                                    Height="64"
+                                    Margin="0,0,0,16"
+                                    Background="{DynamicResource SurfaceAltBrush}"
+                                    CornerRadius="32">
+                                <TextBlock HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           FontFamily="Cascadia Mono, Consolas"
+                                           FontSize="30"
+                                           Foreground="{DynamicResource AccentBrush}"
+                                           Text="&gt;_" />
+                            </Border>
+                            <TextBlock HorizontalAlignment="Center"
+                                       FontSize="21"
+                                       FontWeight="SemiBold"
+                                       Text="No open sessions" />
+                            <TextBlock Margin="0,7,0,18"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       Text="Double-click a server or use Quick connect." />
+                            <StackPanel HorizontalAlignment="Center">
+                                <Button Width="250"
+                                        HorizontalAlignment="Center"
+                                        Content="Add a server"
+                                        Click="AddServer_Click" />
+                                <Button Width="250"
+                                        Margin="0,8,0,0"
+                                        HorizontalAlignment="Center"
+                                        Content="Import or reload PuTTY sessions"
+                                        Tag="putty.registry"
+                                        Click="ImportPutty_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <Border x:Name="DockPreview"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Background="{DynamicResource AccentBrush}"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            BorderThickness="2"
+                            IsHitTestVisible="False"
+                            Opacity="0.32"
+                            Panel.ZIndex="500"
+                            Visibility="Collapsed" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</Window>

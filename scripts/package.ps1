@@ -1,0 +1,399 @@
+[CmdletBinding()]
+param(
+    [Parameter()]
+    [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
+    [string] $Version = '0.1.0',
+
+    [Parameter()]
+    [string] $InstallerSignParameters = $env:NMT_VELOPACK_SIGN_PARAMS
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing.Common
+
+function Get-IconPixelHash {
+    param(
+        [Parameter(Mandatory)]
+        $Icon
+    )
+
+    $bitmap = $Icon.ToBitmap()
+    try {
+        $bytes = [byte[]]::new($bitmap.Width * $bitmap.Height * 4)
+        $offset = 0
+        for ($y = 0; $y -lt $bitmap.Height; $y++) {
+            for ($x = 0; $x -lt $bitmap.Width; $x++) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                $bytes[$offset++] = $pixel.A
+                $bytes[$offset++] = $pixel.R
+                $bytes[$offset++] = $pixel.G
+                $bytes[$offset++] = $pixel.B
+            }
+        }
+
+        return [Convert]::ToHexString(
+            [System.Security.Cryptography.SHA256]::HashData($bytes))
+    }
+    finally {
+        $bitmap.Dispose()
+    }
+}
+
+function Get-IcoPixelHash {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path
+    )
+
+    $icon = [System.Drawing.Icon]::new($Path, 32, 32)
+    try {
+        return Get-IconPixelHash -Icon $icon
+    }
+    finally {
+        $icon.Dispose()
+    }
+}
+
+function Get-ExecutableIconPixelHash {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path
+    )
+
+    $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($Path)
+    if ($null -eq $icon) {
+        throw "Executable has no associated icon: $Path"
+    }
+
+    try {
+        return Get-IconPixelHash -Icon $icon
+    }
+    finally {
+        $icon.Dispose()
+    }
+}
+
+$repositoryRoot = Split-Path -Parent $PSScriptRoot
+$packageRoot = Join-Path $repositoryRoot 'artifacts\packages'
+$artifactRoot = Join-Path $packageRoot $Version
+$stagingRoot = Join-Path $packageRoot (
+    ".staging-$Version-$([Guid]::NewGuid().ToString('N'))")
+$portableOutput = Join-Path $stagingRoot 'nmtputty-portable-win-x64'
+$frameworkOutput = Join-Path $stagingRoot 'nmtputty-framework-dependent'
+$installerPublish = Join-Path $stagingRoot '.installer-publish'
+$installerOutput = Join-Path $stagingRoot 'nmtputty-installer-win-x64'
+$installerIcon = Join-Path `
+    $repositoryRoot `
+    'src\NmTputty.App\Assets\nmtputty.ico'
+$portableArchive = Join-Path $stagingRoot "nmtputty-$Version-portable-win-x64.zip"
+$manifestPath = Join-Path $stagingRoot 'SHA256SUMS.txt'
+
+if (Test-Path -LiteralPath $artifactRoot) {
+    throw "Package output already exists: $artifactRoot. Choose a new version or archive it first."
+}
+if (-not (Test-Path -LiteralPath $installerIcon -PathType Leaf)) {
+    throw "Installer icon is missing: $installerIcon. Run scripts\build-icon.ps1."
+}
+$expectedIconHash = Get-IcoPixelHash -Path $installerIcon
+
+New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+try {
+    New-Item -ItemType Directory -Path $portableOutput -Force | Out-Null
+    New-Item -ItemType Directory -Path $frameworkOutput -Force | Out-Null
+    New-Item -ItemType Directory -Path $installerPublish -Force | Out-Null
+    New-Item -ItemType Directory -Path $installerOutput -Force | Out-Null
+
+    dotnet publish "$repositoryRoot\src\NmTputty.App\NmTputty.App.csproj" `
+        -p:PublishProfile=Portable-x64 `
+        -p:Version=$Version `
+        --output $portableOutput
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Portable publish failed.'
+    }
+
+    dotnet publish "$repositoryRoot\src\NmTputty.App\NmTputty.App.csproj" `
+        -p:PublishProfile=FrameworkDependent `
+        -p:Version=$Version `
+        --output $frameworkOutput
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Framework-dependent publish failed.'
+    }
+
+    dotnet publish "$repositoryRoot\src\NmTputty.App\NmTputty.App.csproj" `
+        -p:PublishProfile=Installed-x64 `
+        -p:Version=$Version `
+        --output $installerPublish
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Installed publish failed.'
+    }
+
+    $portableExecutable = Join-Path $portableOutput 'nmtputty.exe'
+    $portableMarker = Join-Path $portableOutput 'portable.marker'
+    $portableLicense = Join-Path $portableOutput 'LICENSE.txt'
+    $frameworkExecutable = Join-Path $frameworkOutput 'nmtputty.exe'
+    $frameworkLicense = Join-Path $frameworkOutput 'LICENSE.txt'
+    $installedExecutable = Join-Path $installerPublish 'nmtputty.exe'
+    $installedLicense = Join-Path $installerPublish 'LICENSE.txt'
+    foreach ($requiredPath in @(
+        $portableExecutable,
+        $portableMarker,
+        $portableLicense,
+        $frameworkExecutable,
+        $frameworkLicense,
+        $installedExecutable,
+        $installedLicense
+    )) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "Required package file is missing: $requiredPath"
+        }
+    }
+    foreach ($brandedExecutable in @(
+        $portableExecutable,
+        $frameworkExecutable,
+        $installedExecutable
+    )) {
+        $actualIconHash = Get-ExecutableIconPixelHash `
+            -Path $brandedExecutable
+        if ($actualIconHash -ne $expectedIconHash) {
+            throw "Application branding icon mismatch: $brandedExecutable"
+        }
+    }
+
+    $portableRoot = (Resolve-Path -LiteralPath $portableOutput).Path
+    $portableFiles = Get-ChildItem -LiteralPath $portableRoot -File -Recurse |
+        ForEach-Object {
+            $_.FullName.Substring($portableRoot.Length + 1).Replace('\', '/')
+        } |
+        Sort-Object
+    $expectedPortableFiles = @(
+        'LICENSE.txt',
+        'nmtputty.exe',
+        'portable.marker'
+    ) | Sort-Object
+    if (Compare-Object $expectedPortableFiles $portableFiles) {
+        throw 'Portable output must contain only nmtputty.exe, portable.marker, and LICENSE.txt.'
+    }
+
+    $installedRoot = (Resolve-Path -LiteralPath $installerPublish).Path
+    $installedFiles = Get-ChildItem -LiteralPath $installedRoot -File -Recurse |
+        ForEach-Object {
+            $_.FullName.Substring($installedRoot.Length + 1).Replace('\', '/')
+        } |
+        Sort-Object
+    $expectedInstalledFiles = @(
+        'LICENSE.txt',
+        'nmtputty.exe'
+    ) | Sort-Object
+    if (Compare-Object $expectedInstalledFiles $installedFiles) {
+        throw 'Installed input must contain only nmtputty.exe and LICENSE.txt.'
+    }
+
+    dotnet tool restore
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Installer tool restore failed.'
+    }
+
+    $installerArguments = @(
+        'tool',
+        'run',
+        'vpk',
+        '--',
+        'pack',
+        '--packId',
+        'NmTputty',
+        '--packVersion',
+        $Version,
+        '--packDir',
+        $installerPublish,
+        '--mainExe',
+        'nmtputty.exe',
+        '--runtime',
+        'win-x64',
+        '--packTitle',
+        'NMT PuTTY',
+        '--packAuthors',
+        'NMT PuTTY contributors',
+        '--icon',
+        $installerIcon,
+        '--outputDir',
+        $installerOutput,
+        '--noPortable',
+        '--shortcuts',
+        'StartMenuRoot'
+    )
+    if (-not [string]::IsNullOrWhiteSpace($InstallerSignParameters)) {
+        $installerArguments += @(
+            '--signParams',
+            $InstallerSignParameters
+        )
+    }
+
+    dotnet @installerArguments
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Installer packaging failed.'
+    }
+
+    $installerPackageName = "NmTputty-$Version-full.nupkg"
+    $installerSetupName = 'NmTputty-win-Setup.exe'
+    $expectedInstallerFiles = @(
+        'assets.win.json',
+        $installerPackageName,
+        $installerSetupName,
+        'RELEASES',
+        'releases.win.json'
+    ) | Sort-Object
+    $installerFiles = Get-ChildItem -LiteralPath $installerOutput -File |
+        Sort-Object Name
+    if (Compare-Object $expectedInstallerFiles $installerFiles.Name) {
+        throw 'Installer output inventory is not the pinned five-file release set.'
+    }
+
+    $installerSetup = Join-Path $installerOutput $installerSetupName
+    $installerPackage = Join-Path $installerOutput $installerPackageName
+    $installerIndex = Join-Path $installerOutput 'releases.win.json'
+    $setupStream = [System.IO.File]::OpenRead($installerSetup)
+    try {
+        $firstByte = $setupStream.ReadByte()
+        $secondByte = $setupStream.ReadByte()
+    }
+    finally {
+        $setupStream.Dispose()
+    }
+
+    if ($firstByte -ne 0x4D -or $secondByte -ne 0x5A) {
+        throw 'Installer executable does not have a PE MZ signature.'
+    }
+    $setupIconHash = Get-ExecutableIconPixelHash -Path $installerSetup
+    if ($setupIconHash -ne $expectedIconHash) {
+        throw 'Installer branding icon does not match the application icon.'
+    }
+
+    $index = Get-Content -LiteralPath $installerIndex -Raw |
+        ConvertFrom-Json
+    $assets = @($index.Assets)
+    $installerPackageFile = Get-Item -LiteralPath $installerPackage
+    $installerPackageHash = (
+        Get-FileHash -LiteralPath $installerPackage -Algorithm SHA256
+    ).Hash
+    if ($assets.Count -ne 1 -or
+        $assets[0].PackageId -ne 'NmTputty' -or
+        $assets[0].Version -ne $Version -or
+        $assets[0].Type -ne 'Full' -or
+        $assets[0].FileName -ne $installerPackageName -or
+        [long]$assets[0].Size -ne $installerPackageFile.Length -or
+        $assets[0].SHA256 -ne $installerPackageHash) {
+        throw 'Installer release index does not match its full package.'
+    }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $installerArchive = [System.IO.Compression.ZipFile]::OpenRead(
+        $installerPackage)
+    try {
+        $archiveNames = @(
+            $installerArchive.Entries |
+                ForEach-Object FullName
+        )
+        foreach ($requiredEntry in @(
+            'lib/app/LICENSE.txt',
+            'lib/app/nmtputty.exe',
+            'lib/app/nmtputty_ExecutionStub.exe',
+            'lib/app/sq.version'
+        )) {
+            if ($requiredEntry -notin $archiveNames) {
+                throw "Installer package is missing $requiredEntry."
+            }
+        }
+
+        if ('lib/app/portable.marker' -in $archiveNames) {
+            throw 'The installed package must not enable portable storage.'
+        }
+
+        $versionEntry = $installerArchive.GetEntry('lib/app/sq.version')
+        $versionReader = [System.IO.StreamReader]::new(
+            $versionEntry.Open())
+        try {
+            $versionMetadata = $versionReader.ReadToEnd()
+        }
+        finally {
+            $versionReader.Dispose()
+        }
+
+        if ($versionMetadata -notmatch
+                '<shortcutLocations>StartMenuRoot</shortcutLocations>' -or
+            $versionMetadata -notmatch
+                '<shortcutAumid>velopack\.NmTputty</shortcutAumid>' -or
+            $versionMetadata -notmatch
+                '<machineArchitecture>x64</machineArchitecture>') {
+            throw 'Installer metadata lost its pinned shortcut, AUMID, or architecture.'
+        }
+    }
+    finally {
+        $installerArchive.Dispose()
+    }
+
+    Remove-Item -LiteralPath $installerPublish -Recurse -Force
+
+    Compress-Archive `
+        -Path (Join-Path $portableOutput '*') `
+        -DestinationPath $portableArchive
+
+    $manifestEntries = @(
+        Get-ChildItem `
+            -LiteralPath $portableOutput, $frameworkOutput, $installerOutput `
+            -File `
+            -Recurse
+        Get-Item -LiteralPath $portableArchive
+    ) |
+        Sort-Object FullName |
+        ForEach-Object {
+            $relative = [System.IO.Path]::GetRelativePath(
+                $stagingRoot,
+                $_.FullName).Replace('\', '/')
+            $hash = (Get-FileHash `
+                -LiteralPath $_.FullName `
+                -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Length)  $relative"
+        }
+    [System.IO.File]::WriteAllLines(
+        $manifestPath,
+        $manifestEntries,
+        [System.Text.UTF8Encoding]::new($false))
+
+    $stagedPayloads = @(
+        Get-ChildItem -LiteralPath $stagingRoot -File -Recurse |
+            Where-Object FullName -ne $manifestPath
+    )
+    if ($manifestEntries.Count -ne $stagedPayloads.Count) {
+        throw 'Package manifest does not cover every staged payload exactly once.'
+    }
+
+    Move-Item -LiteralPath $stagingRoot -Destination $artifactRoot
+
+    $finalPortableExecutable = Join-Path `
+        $artifactRoot `
+        'nmtputty-portable-win-x64\nmtputty.exe'
+    $finalFrameworkExecutable = Join-Path `
+        $artifactRoot `
+        'nmtputty-framework-dependent\nmtputty.exe'
+    $finalInstallerExecutable = Join-Path `
+        $artifactRoot `
+        "nmtputty-installer-win-x64\$installerSetupName"
+    $finalPortableArchive = Join-Path `
+        $artifactRoot `
+        "nmtputty-$Version-portable-win-x64.zip"
+    $finalManifest = Join-Path $artifactRoot 'SHA256SUMS.txt'
+    Get-Item -LiteralPath `
+        $finalPortableExecutable, `
+        $finalPortableArchive, `
+        $finalFrameworkExecutable, `
+        $finalInstallerExecutable, `
+        $finalManifest |
+        Select-Object FullName, Length, LastWriteTime
+}
+catch {
+    if (Test-Path -LiteralPath $stagingRoot) {
+        Remove-Item -LiteralPath $stagingRoot -Recurse -Force
+    }
+
+    throw
+}

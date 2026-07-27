@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.nupkg
+artifacts/
+publish/
+nmtputty.json
+.playwright-mcp/
+tmp/

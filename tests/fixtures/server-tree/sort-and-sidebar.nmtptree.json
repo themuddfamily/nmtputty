@@ -1,0 +1,114 @@
+{
+  "format": "NmTputty.ServerTree",
+  "version": 1,
+  "exportedAt": "2026-07-25T00:00:00+00:00",
+  "payload": {
+    "folders": [
+      {
+        "id": "30000000-0000-0000-0000-000000000001",
+        "parentId": null,
+        "name": "Zeta Team",
+        "isExpanded": false
+      },
+      {
+        "id": "30000000-0000-0000-0000-000000000002",
+        "parentId": null,
+        "name": "Alpha Team",
+        "isExpanded": true
+      },
+      {
+        "id": "30000000-0000-0000-0000-000000000003",
+        "parentId": "30000000-0000-0000-0000-000000000002",
+        "name": "Delta Team",
+        "isExpanded": false
+      }
+    ],
+    "profiles": [
+      {
+        "terminalBackendId": null,
+        "id": "30000000-0000-0000-0000-000000000004",
+        "folderId": null,
+        "name": "Omega root",
+        "host": "omega.invalid",
+        "protocol": 0,
+        "port": 22,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      },
+      {
+        "terminalBackendId": null,
+        "id": "30000000-0000-0000-0000-000000000005",
+        "folderId": null,
+        "name": "Beta root",
+        "host": "beta.invalid",
+        "protocol": 0,
+        "port": 22,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      },
+      {
+        "terminalBackendId": null,
+        "id": "30000000-0000-0000-0000-000000000006",
+        "folderId": "30000000-0000-0000-0000-000000000002",
+        "name": "Gamma alpha",
+        "host": "gamma.invalid",
+        "protocol": 0,
+        "port": 22,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      },
+      {
+        "terminalBackendId": null,
+        "id": "30000000-0000-0000-0000-000000000007",
+        "folderId": "30000000-0000-0000-0000-000000000002",
+        "name": "Aardvark alpha",
+        "host": "aardvark.invalid",
+        "protocol": 0,
+        "port": 22,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      },
+      {
+        "terminalBackendId": null,
+        "id": "30000000-0000-0000-0000-000000000008",
+        "folderId": "30000000-0000-0000-0000-000000000003",
+        "name": "Echo delta",
+        "host": "echo.invalid",
+        "protocol": 0,
+        "port": 22,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      }
+    ]
+  }
+}

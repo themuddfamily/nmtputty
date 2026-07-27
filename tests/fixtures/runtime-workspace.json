@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "settings": {
+    "puttyPath": "C:\\Program Files\\PuTTY\\putty.exe",
+    "theme": "Dark",
+    "confirmBeforeClosingSessions": false,
+    "restoreOpenSessions": true,
+    "closeTabsOnNormalExit": false
+  },
+  "folders": [
+    {
+      "id": "ca7e4063-8033-4e84-bcad-2c738fab3fb8",
+      "parentId": null,
+      "name": "Test lab",
+      "isExpanded": true
+    }
+  ],
+  "profiles": [
+    {
+      "id": "c4d597bf-610d-44da-b0a2-6a9898eff85a",
+      "folderId": "ca7e4063-8033-4e84-bcad-2c738fab3fb8",
+      "name": "Local raw terminal",
+      "host": "127.0.0.1",
+      "protocol": "raw",
+      "port": 45873,
+      "username": "",
+      "puttySessionName": "",
+      "extraArguments": "",
+      "startupScript": "_SLEEP:1000\nhello from NMT PuTTY\r\n",
+      "autoReconnect": false
+    }
+  ],
+  "openProfileIds": [
+    "c4d597bf-610d-44da-b0a2-6a9898eff85a"
+  ]
+}

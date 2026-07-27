@@ -1,0 +1,54 @@
+<Window x:Class="NmTputty.App.Views.ThemeEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Custom theme"
+        Width="590"
+        Height="570"
+        MinWidth="500"
+        MinHeight="470"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <DockPanel Margin="20">
+        <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0">
+            <Button Width="120"
+                    HorizontalAlignment="Left"
+                    Content="Reset palette"
+                    Click="Defaults_Click" />
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <Button Width="90" Margin="0,0,8,0" Content="Cancel" IsCancel="True" />
+                <Button Width="90" Content="Save" IsDefault="True" Click="Save_Click" />
+            </StackPanel>
+        </Grid>
+
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock FontSize="20" FontWeight="SemiBold" Text="Custom color palette" />
+            <TextBlock Margin="0,6,0,14"
+                       Foreground="{DynamicResource MutedTextBrush}"
+                       TextWrapping="Wrap"
+                       Text="Use #RRGGBB or #AARRGGBB values. The palette is stored with the workspace and can be exported with normal configuration backups." />
+        </StackPanel>
+
+        <DataGrid x:Name="PaletteGrid"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal"
+                  Background="{DynamicResource SurfaceBrush}"
+                  Foreground="{DynamicResource TextBrush}"
+                  RowBackground="{DynamicResource SurfaceBrush}"
+                  AlternatingRowBackground="{DynamicResource SurfaceAltBrush}"
+                  BorderBrush="{DynamicResource BorderBrush}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Width="*"
+                                    Header="Token"
+                                    IsReadOnly="True"
+                                    Binding="{Binding DisplayName}" />
+                <DataGridTextColumn Width="190"
+                                    Header="Color"
+                                    Binding="{Binding Color, UpdateSourceTrigger=PropertyChanged}" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</Window>

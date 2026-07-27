@@ -1,0 +1,214 @@
+<Window x:Class="NmTputty.App.Views.ProfileEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:NmTputty.App.Views"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Server properties"
+        Width="650"
+        Height="760"
+        MinWidth="580"
+        MinHeight="650"
+        WindowStartupLocation="CenterOwner"
+        AutomationProperties.AutomationId="ProfileEditorWindow"
+        ShowInTaskbar="False">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Bottom"
+                    Margin="0,18,0,0"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal">
+            <Button Width="90"
+                    Margin="0,0,8,0"
+                    Content="Cancel"
+                    IsCancel="True"
+                    AutomationProperties.AutomationId="ProfileCancelButton"
+                    AutomationProperties.Name="Cancel server changes" />
+            <Button Width="90"
+                    Content="Save"
+                    IsDefault="True"
+                    AutomationProperties.AutomationId="ProfileSaveButton"
+                    AutomationProperties.Name="Save server"
+                    AutomationProperties.HelpText="Validate and save this server profile."
+                    Click="Save_Click" />
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="145" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.ColumnSpan="2"
+                           Margin="0,0,0,14"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           Text="Connection" />
+
+                <Label Grid.Row="1" Content="Display name" />
+                <TextBox x:Name="NameText" Grid.Row="1" Grid.Column="1" Margin="0,2,0,6"
+                         MaxLength="512"
+                         AutomationProperties.AutomationId="ProfileNameTextBox"
+                         AutomationProperties.Name="Display name"
+                         TextChanged="Field_Changed" />
+
+                <Label Grid.Row="2" Content="Folder" />
+                <ComboBox x:Name="FolderCombo" Grid.Row="2" Grid.Column="1" Margin="0,2,0,6"
+                          AutomationProperties.AutomationId="ProfileFolderComboBox"
+                          AutomationProperties.Name="Folder">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}"
+                                       AutomationProperties.Name="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <Label Grid.Row="3" Content="PuTTY session" />
+                <TextBox x:Name="PuttySessionText" Grid.Row="3" Grid.Column="1" Margin="0,2,0,6"
+                         MaxLength="4096"
+                         AutomationProperties.AutomationId="ProfilePuttySessionTextBox"
+                         AutomationProperties.Name="PuTTY session"
+                         ToolTip="Optional saved PuTTY configuration name"
+                         TextChanged="Field_Changed" />
+
+                <Label Grid.Row="4" Content="Terminal backend" />
+                <views:TerminalBackendPicker x:Name="BackendPicker"
+                                             Grid.Row="4"
+                                             Grid.Column="1"
+                                             Margin="0,2,0,6"
+                                             AutomationProperties.AutomationId="ProfileBackendPicker"
+                                             BackendIdChanged="Field_Changed" />
+
+                <Label Grid.Row="5" Content="Host / serial line" />
+                <TextBox x:Name="HostText" Grid.Row="5" Grid.Column="1" Margin="0,2,0,6"
+                         MaxLength="4096"
+                         AutomationProperties.AutomationId="ProfileHostTextBox"
+                         AutomationProperties.Name="Host or serial line"
+                         ToolTip="Hostname, IP address, or COM port"
+                         TextChanged="Field_Changed" />
+
+                <Label Grid.Row="6" Content="Protocol and port" />
+                <Grid Grid.Row="6" Grid.Column="1" Margin="0,2,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="110" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ProtocolCombo"
+                              AutomationProperties.AutomationId="ProfileProtocolComboBox"
+                              AutomationProperties.Name="Protocol"
+                              SelectionChanged="Field_Changed" />
+                    <TextBox x:Name="PortText"
+                             Grid.Column="2"
+                             AutomationProperties.AutomationId="ProfilePortTextBox"
+                             AutomationProperties.Name="Port"
+                             TextChanged="Field_Changed" />
+                </Grid>
+
+                <Label Grid.Row="7" Content="Username" />
+                <TextBox x:Name="UsernameText" Grid.Row="7" Grid.Column="1" Margin="0,2,0,6"
+                         MaxLength="4096"
+                         AutomationProperties.AutomationId="ProfileUsernameTextBox"
+                         AutomationProperties.Name="Username"
+                         TextChanged="Field_Changed" />
+
+                <Label Grid.Row="8" Content="Extra arguments" />
+                <TextBox x:Name="ArgumentsText" Grid.Row="8" Grid.Column="1" Margin="0,2,0,6"
+                         MaxLength="16384"
+                         AutomationProperties.AutomationId="ProfileArgumentsTextBox"
+                         AutomationProperties.Name="Extra arguments"
+                         ToolTip="Additional PuTTY command-line arguments; quote values containing spaces"
+                         TextChanged="Field_Changed" />
+
+                <Label Grid.Row="9" Content="Command preview" />
+                <TextBox x:Name="PreviewText"
+                         Grid.Row="9"
+                         Grid.Column="1"
+                         Margin="0,2,0,12"
+                         IsReadOnly="True"
+                         AutomationProperties.AutomationId="ProfileCommandPreviewTextBox"
+                         AutomationProperties.Name="Command preview"
+                         TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="10"
+                           Grid.ColumnSpan="2"
+                           Margin="0,8,0,8"
+                           FontSize="17"
+                           FontWeight="SemiBold"
+                           Text="Automation" />
+
+                <Label Grid.Row="11" VerticalAlignment="Top" Content="Startup script" />
+                <TextBox x:Name="StartupScriptText"
+                         Grid.Row="11"
+                         Grid.Column="1"
+                         Height="145"
+                         MaxLength="1048576"
+                         AcceptsReturn="True"
+                         AcceptsTab="True"
+                         VerticalScrollBarVisibility="Auto"
+                         TextWrapping="NoWrap"
+                         AutomationProperties.AutomationId="ProfileStartupScriptTextBox"
+                         AutomationProperties.Name="Startup script"
+                         FontFamily="Cascadia Mono, Consolas" />
+
+                <CheckBox x:Name="AutoLoginCheck"
+                          Grid.Row="12"
+                          Grid.Column="1"
+                          Margin="0,10,0,0"
+                          Checked="AutoLoginCheck_Changed"
+                          Unchecked="AutoLoginCheck_Changed"
+                          AutomationProperties.AutomationId="ProfileAutoLoginCheckBox"
+                          Content="Automatically send the stored credential after connecting"
+                          ToolTip="PuTTY prompts cannot be inspected; choose enough delay for the login prompt to appear" />
+
+                <Label Grid.Row="13" Content="Login delay" />
+                <StackPanel Grid.Row="13"
+                            Grid.Column="1"
+                            Margin="0,2,0,6"
+                            Orientation="Horizontal">
+                    <TextBox x:Name="AutoLoginDelayText"
+                             Width="90"
+                             VerticalContentAlignment="Center"
+                             AutomationProperties.AutomationId="ProfileAutoLoginDelayTextBox"
+                             AutomationProperties.Name="Automatic login delay in seconds"
+                             ToolTip="Wait before retrieving and sending the stored credential" />
+                    <TextBlock Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               Text="seconds (0–300)" />
+                </StackPanel>
+
+                <CheckBox x:Name="AutoReconnectCheck"
+                          Grid.Row="14"
+                          Grid.Column="1"
+                          Margin="0,10,0,0"
+                          AutomationProperties.AutomationId="ProfileAutoReconnectCheckBox"
+                          Content="Reconnect automatically after an unexpected exit" />
+
+                <CheckBox x:Name="IncludeInBatchCheck"
+                          Grid.Row="15"
+                          Grid.Column="1"
+                          Margin="0,10,0,0"
+                          AutomationProperties.AutomationId="ProfileIncludeInBatchCheckBox"
+                          Content="Include in checked and folder multi-connect"
+                          IsChecked="True" />
+            </Grid>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

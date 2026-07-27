@@ -1,0 +1,148 @@
+<Window x:Class="NmTputty.App.Views.CommandPaletteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Command palette"
+        Width="720"
+        Height="540"
+        MinWidth="560"
+        MinHeight="420"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        AutomationProperties.AutomationId="CommandPaletteWindow"
+        AutomationProperties.Name="Command palette">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock FontSize="20"
+                   FontWeight="SemiBold"
+                   Text="Run a command" />
+
+        <TextBox x:Name="CommandPaletteSearchTextBox"
+                 Grid.Row="1"
+                 Margin="0,12,0,0"
+                 MinHeight="36"
+                 MaxLength="128"
+                 AutomationProperties.AutomationId="CommandPaletteSearchTextBox"
+                 AutomationProperties.Name="Search commands"
+                 AutomationProperties.HelpText="Filter commands by name, category, description, keyword, identifier, or shortcut."
+                 TextChanged="SearchTextBox_TextChanged"
+                 KeyDown="SearchTextBox_KeyDown" />
+
+        <TextBlock x:Name="CommandPaletteResultText"
+                   Grid.Row="2"
+                   Margin="1,8,0,8"
+                   Foreground="{DynamicResource MutedTextBrush}"
+                   AutomationProperties.AutomationId="CommandPaletteResultText"
+                   AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+
+        <Border Grid.Row="3"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="5">
+            <ListBox x:Name="CommandPaletteList"
+                     Padding="3"
+                     AutomationProperties.AutomationId="CommandPaletteList"
+                     AutomationProperties.Name="Matching commands"
+                     AutomationProperties.HelpText="Select an available command to run."
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectionChanged="CommandPaletteList_SelectionChanged"
+                     MouseDoubleClick="CommandPaletteList_MouseDoubleClick"
+                     KeyDown="CommandPaletteList_KeyDown">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="{x:Type ListBoxItem}"
+                           BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                        <Setter Property="AutomationProperties.Name"
+                                Value="{Binding DisplayName}" />
+                        <Setter Property="AutomationProperties.HelpText"
+                                Value="{Binding Description}" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid x:Name="CommandRow"
+                              MinHeight="48">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock FontWeight="SemiBold"
+                                           Text="{Binding DisplayName}" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Opacity="0.72"
+                                           Text="{Binding Description}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="UnavailableText"
+                                           Margin="0,3,0,0"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Opacity="0.88"
+                                           Text="{Binding UnavailableReason}"
+                                           Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1"
+                                        Margin="20,0,2,0"
+                                        HorizontalAlignment="Right">
+                                <TextBlock HorizontalAlignment="Right"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Text="{Binding Category}" />
+                                <TextBlock Margin="0,4,0,0"
+                                           HorizontalAlignment="Right"
+                                           FontSize="12"
+                                           Opacity="0.72"
+                                           Text="{Binding Shortcut}" />
+                            </StackPanel>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsAvailable}"
+                                         Value="False">
+                                <Setter TargetName="CommandRow"
+                                        Property="Opacity"
+                                        Value="0.54" />
+                                <Setter TargetName="UnavailableText"
+                                        Property="Visibility"
+                                        Value="Visible" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <Grid Grid.Row="4"
+              Margin="0,16,0,0">
+            <TextBlock x:Name="CommandPaletteSelectionText"
+                       Margin="1,0,200,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedTextBrush}"
+                       TextWrapping="Wrap"
+                       AutomationProperties.AutomationId="CommandPaletteSelectionText"
+                       AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <StackPanel HorizontalAlignment="Right"
+                        Orientation="Horizontal">
+                <Button Width="90"
+                        Margin="0,0,8,0"
+                        Content="Cancel"
+                        IsCancel="True"
+                        AutomationProperties.AutomationId="CommandPaletteCancelButton" />
+                <Button x:Name="CommandPaletteRunButton"
+                        Width="90"
+                        Content="Run"
+                        IsDefault="True"
+                        AutomationProperties.AutomationId="CommandPaletteRunButton"
+                        AutomationProperties.Name="Run selected command"
+                        Click="Run_Click" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

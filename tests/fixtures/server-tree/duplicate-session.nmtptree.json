@@ -1,0 +1,27 @@
+{
+  "format": "NmTputty.ServerTree",
+  "version": 1,
+  "exportedAt": "2026-07-25T00:00:00+00:00",
+  "payload": {
+    "folders": [],
+    "profiles": [
+      {
+        "terminalBackendId": "putty",
+        "id": "31000000-0000-0000-0000-000000000001",
+        "folderId": null,
+        "name": "Duplicate Loopback",
+        "host": "127.0.0.1",
+        "protocol": 3,
+        "port": 62530,
+        "username": "",
+        "puttySessionName": "",
+        "extraArguments": "",
+        "startupScript": "_SLEEP:200\nDUPLICATE-STARTUP\r\n",
+        "autoLoginEnabled": false,
+        "autoLoginDelaySeconds": 1,
+        "autoReconnect": false,
+        "includeInBatch": true
+      }
+    ]
+  }
+}

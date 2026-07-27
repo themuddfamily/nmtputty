@@ -1,0 +1,212 @@
+<Window x:Class="NmTputty.App.Views.ToolbarActionsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}"
+        Title="Toolbar actions"
+        Width="800"
+        Height="560"
+        MinWidth="680"
+        MinHeight="470"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        AutomationProperties.AutomationId="ToolbarActionsWindow"
+        AutomationProperties.Name="Toolbar actions">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock FontSize="20"
+                   FontWeight="SemiBold"
+                   Text="Choose toolbar actions" />
+
+        <TextBlock Grid.Row="1"
+                   Margin="0,7,0,14"
+                   Foreground="{DynamicResource MutedTextBrush}"
+                   Text="Add up to eight commands, then arrange them in the order you want."
+                   TextWrapping="Wrap" />
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="108" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="44" />
+            </Grid.ColumnDefinitions>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Margin="1,0,0,7"
+                           FontWeight="SemiBold"
+                           Text="Available commands" />
+                <ListBox x:Name="AvailableToolbarCommandList"
+                         Grid.Row="1"
+                         Padding="3"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}"
+                         AutomationProperties.AutomationId="AvailableToolbarCommandList"
+                         AutomationProperties.Name="Available toolbar commands"
+                         SelectionChanged="CommandList_SelectionChanged"
+                         MouseDoubleClick="AvailableList_MouseDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="{x:Type ListBoxItem}"
+                               BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="AutomationProperties.Name"
+                                    Value="{Binding AccessibleName}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="2,3">
+                                <TextBlock FontWeight="SemiBold"
+                                           Text="{Binding DisplayName}" />
+                                <TextBlock Margin="0,3,0,0"
+                                           FontSize="12"
+                                           Opacity="0.72"
+                                           Text="{Binding Detail}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+
+            <StackPanel Grid.Column="1"
+                        Margin="12,30"
+                        VerticalAlignment="Center">
+                <Button x:Name="ToolbarCommandAddButton"
+                        Margin="0,0,0,8"
+                        Content="Add →"
+                        AutomationProperties.AutomationId="ToolbarCommandAddButton"
+                        AutomationProperties.Name="Add selected command"
+                        Click="Add_Click" />
+                <Button x:Name="ToolbarCommandRemoveButton"
+                        Content="← Remove"
+                        AutomationProperties.AutomationId="ToolbarCommandRemoveButton"
+                        AutomationProperties.Name="Remove selected command"
+                        Click="Remove_Click" />
+            </StackPanel>
+
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Margin="1,0,0,7"
+                           FontWeight="SemiBold"
+                           Text="Shown on toolbar" />
+                <ListBox x:Name="ConfiguredToolbarCommandList"
+                         Grid.Row="1"
+                         Padding="3"
+                         Background="{DynamicResource SurfaceAltBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}"
+                         AutomationProperties.AutomationId="ConfiguredToolbarCommandList"
+                         AutomationProperties.Name="Configured toolbar commands"
+                         SelectionChanged="CommandList_SelectionChanged"
+                         MouseDoubleClick="ConfiguredList_MouseDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="{x:Type ListBoxItem}"
+                               BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="AutomationProperties.Name"
+                                    Value="{Binding AccessibleName}" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid x:Name="ConfiguredCommandRow"
+                                  Margin="2,3">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold"
+                                               Text="{Binding DisplayName}" />
+                                    <TextBlock Margin="0,3,0,0"
+                                               FontSize="12"
+                                               Opacity="0.72"
+                                               Text="{Binding Detail}"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="UnknownCommandText"
+                                               Margin="0,3,0,0"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Text="Command is not installed"
+                                               Visibility="Collapsed" />
+                                </StackPanel>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsKnown}"
+                                             Value="False">
+                                    <Setter TargetName="ConfiguredCommandRow"
+                                            Property="Opacity"
+                                            Value="0.58" />
+                                    <Setter TargetName="UnknownCommandText"
+                                            Property="Visibility"
+                                            Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+
+            <StackPanel Grid.Column="3"
+                        Margin="8,30,0,0"
+                        VerticalAlignment="Top">
+                <Button x:Name="ToolbarCommandMoveUpButton"
+                        Width="36"
+                        Height="36"
+                        Margin="0,0,0,8"
+                        Padding="0"
+                        Content="↑"
+                        AutomationProperties.AutomationId="ToolbarCommandMoveUpButton"
+                        AutomationProperties.Name="Move selected command up"
+                        Click="MoveUp_Click" />
+                <Button x:Name="ToolbarCommandMoveDownButton"
+                        Width="36"
+                        Height="36"
+                        Padding="0"
+                        Content="↓"
+                        AutomationProperties.AutomationId="ToolbarCommandMoveDownButton"
+                        AutomationProperties.Name="Move selected command down"
+                        Click="MoveDown_Click" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="3"
+              Margin="0,14,0,0">
+            <TextBlock x:Name="ToolbarActionsStatusText"
+                       Margin="1,0,160,0"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedTextBrush}"
+                       AutomationProperties.AutomationId="ToolbarActionsStatusText"
+                       AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <Button HorizontalAlignment="Right"
+                    Content="Restore defaults"
+                    AutomationProperties.AutomationId="ToolbarActionsRestoreDefaultsButton"
+                    AutomationProperties.Name="Restore default toolbar commands"
+                    Click="RestoreDefaults_Click" />
+        </Grid>
+
+        <StackPanel Grid.Row="4"
+                    Margin="0,16,0,0"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal">
+            <Button Width="92"
+                    Margin="0,0,8,0"
+                    Content="Cancel"
+                    IsCancel="True"
+                    AutomationProperties.AutomationId="ToolbarActionsCancelButton" />
+            <Button Width="92"
+                    Content="Save"
+                    IsDefault="True"
+                    AutomationProperties.AutomationId="ToolbarActionsSaveButton"
+                    AutomationProperties.Name="Save toolbar actions"
+                    Click="Save_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

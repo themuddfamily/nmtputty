@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NmTputty.Core\NmTputty.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\fixtures\mtputty\*.xml"
+          Link="fixtures\mtputty\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\server-tree\*.nmtptree.json"
+          Link="fixtures\server-tree\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

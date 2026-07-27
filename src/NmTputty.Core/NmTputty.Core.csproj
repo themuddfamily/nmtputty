@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NmTputty.Core</RootNamespace>
+    <AssemblyName>NmTputty.Core</AssemblyName>
+  </PropertyGroup>
+</Project>
+

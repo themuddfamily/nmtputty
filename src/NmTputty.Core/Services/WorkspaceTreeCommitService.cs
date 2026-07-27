@@ -1,0 +1,623 @@
+using NmTputty.Core.Models;
+using NmTputty.Core.Sources;
+
+namespace NmTputty.Core.Services;
+
+/// <summary>
+/// Applies a replacement server tree and persists it as one reversible
+/// workspace mutation. View code is responsible only for choosing the
+/// replacement and presenting any error.
+/// </summary>
+public sealed class WorkspaceTreeCommitService
+{
+    private readonly IWorkspaceStore _store;
+    private readonly ConnectionTreeOperations _treeOperations = new();
+    private readonly ConnectionSourceRefreshService _connectionSourceRefresh =
+        new();
+
+    public WorkspaceTreeCommitService(IWorkspaceStore store)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+    }
+
+    public async Task CommitAsync(
+        WorkspaceDocument target,
+        WorkspaceDocument replacement,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(replacement);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ValidateUniqueTreeIds(
+            target.Folders,
+            target.Profiles,
+            "current workspace");
+        ValidateTreeGraph(
+            replacement.Folders,
+            replacement.Profiles,
+            "replacement tree");
+
+        var existingFolders = target.Folders.ToDictionary(folder => folder.Id);
+        var existingProfiles = target.Profiles.ToDictionary(profile => profile.Id);
+        var replacementFolders = replacement.Folders.ToArray();
+        var replacementProfiles = replacement.Profiles.ToArray();
+        var reconciledFolders = replacementFolders
+            .Select(folder => existingFolders.GetValueOrDefault(folder.Id)
+                ?? CopyFolder(folder))
+            .ToList();
+        var reconciledProfiles = replacementProfiles
+            .Select(profile => existingProfiles.GetValueOrDefault(profile.Id)
+                ?? profile.Copy())
+            .ToList();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var previousFolders = target.Folders;
+        var previousProfiles = target.Profiles;
+        var previousShellPreferences = target.ShellPreferences;
+        var previousFolderConfigurations = previousFolders
+            .Select(folder => (Folder: folder, Copy: CopyFolder(folder)))
+            .ToArray();
+        var previousProfileConfigurations = previousProfiles
+            .Select(profile => (Profile: profile, Copy: profile.Copy()))
+            .ToArray();
+
+        try
+        {
+            foreach (var source in replacementFolders)
+            {
+                if (existingFolders.TryGetValue(source.Id, out var existing))
+                {
+                    CopyFolderConfiguration(source, existing);
+                }
+            }
+
+            foreach (var source in replacementProfiles)
+            {
+                if (existingProfiles.TryGetValue(source.Id, out var existing))
+                {
+                    source.CopyConfigurationTo(existing);
+                }
+            }
+
+            target.Folders = reconciledFolders;
+            target.Profiles = reconciledProfiles;
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            foreach (var (folder, copy) in previousFolderConfigurations)
+            {
+                CopyFolderConfiguration(copy, folder);
+            }
+
+            foreach (var (profile, copy) in previousProfileConfigurations)
+            {
+                copy.CopyConfigurationTo(profile);
+            }
+
+            target.Folders = previousFolders;
+            target.Profiles = previousProfiles;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task AppendAsync(
+        WorkspaceDocument target,
+        IEnumerable<ConnectionFolder> folders,
+        IEnumerable<ConnectionProfile> profiles,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(folders);
+        ArgumentNullException.ThrowIfNull(profiles);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var addedFolders = folders
+            .Select(CopyFolder)
+            .ToArray();
+        var addedProfiles = profiles
+            .Select(profile => profile.Copy())
+            .ToArray();
+        if (addedFolders.Length == 0 && addedProfiles.Length == 0)
+        {
+            throw new ArgumentException(
+                "A tree append must contain at least one folder or profile.");
+        }
+
+        ValidateTreeGraph(
+            target.Folders.Concat(addedFolders),
+            target.Profiles.Concat(addedProfiles),
+            "appended workspace");
+        cancellationToken.ThrowIfCancellationRequested();
+        var previousShellPreferences = target.ShellPreferences;
+        target.Folders.AddRange(addedFolders);
+        target.Profiles.AddRange(addedProfiles);
+
+        try
+        {
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            foreach (var folder in addedFolders)
+            {
+                target.Folders.Remove(folder);
+            }
+
+            foreach (var profile in addedProfiles)
+            {
+                target.Profiles.Remove(profile);
+            }
+
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task RemoveAsync(
+        WorkspaceDocument target,
+        IEnumerable<Guid> folderIds,
+        IEnumerable<Guid> profileIds,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(folderIds);
+        ArgumentNullException.ThrowIfNull(profileIds);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var foldersToRemove = folderIds.ToHashSet();
+        var profilesToRemove = profileIds.ToHashSet();
+        if (foldersToRemove.Count == 0 && profilesToRemove.Count == 0)
+        {
+            throw new ArgumentException(
+                "A tree removal must contain at least one folder or profile ID.");
+        }
+
+        var remainingFolders = target.Folders
+            .Where(folder => !foldersToRemove.Contains(folder.Id))
+            .ToList();
+        var remainingProfiles = target.Profiles
+            .Where(profile => !profilesToRemove.Contains(profile.Id))
+            .ToList();
+        if (remainingFolders.Count == target.Folders.Count &&
+            remainingProfiles.Count == target.Profiles.Count)
+        {
+            throw new InvalidOperationException(
+                "The requested tree items do not exist.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var previousFolders = target.Folders;
+        var previousProfiles = target.Profiles;
+        var previousShellPreferences = target.ShellPreferences;
+        target.Folders = remainingFolders;
+        target.Profiles = remainingProfiles;
+
+        try
+        {
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            target.Folders = previousFolders;
+            target.Profiles = previousProfiles;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task MoveFolderAsync(
+        WorkspaceDocument target,
+        Guid folderId,
+        Guid? newParentId,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folder = target.Folders.SingleOrDefault(item => item.Id == folderId)
+            ?? throw new InvalidOperationException(
+                "The folder does not exist.");
+        var previousParentId = folder.ParentId;
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            _treeOperations.MoveFolder(
+                folderId,
+                newParentId,
+                target.Folders);
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            folder.ParentId = previousParentId;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task MoveProfileAsync(
+        WorkspaceDocument target,
+        Guid profileId,
+        Guid? newFolderId,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        cancellationToken.ThrowIfCancellationRequested();
+        var profile = target.Profiles.SingleOrDefault(
+                item => item.Id == profileId)
+            ?? throw new InvalidOperationException(
+                "The profile does not exist.");
+        var previousFolderId = profile.FolderId;
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            _treeOperations.MoveProfile(
+                profileId,
+                newFolderId,
+                target.Profiles,
+                target.Folders);
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            profile.FolderId = previousFolderId;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task UpdateProfileAsync(
+        WorkspaceDocument target,
+        Guid profileId,
+        ConnectionProfile configuration,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(configuration);
+        cancellationToken.ThrowIfCancellationRequested();
+        var profile = target.Profiles.SingleOrDefault(
+                item => item.Id == profileId)
+            ?? throw new InvalidOperationException(
+                "The profile does not exist.");
+        var previousConfiguration = profile.Copy();
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            configuration.CopyConfigurationTo(profile);
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            previousConfiguration.CopyConfigurationTo(profile);
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task RenameFolderAsync(
+        WorkspaceDocument target,
+        Guid folderId,
+        string name,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(name);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folder = target.Folders.SingleOrDefault(item => item.Id == folderId)
+            ?? throw new InvalidOperationException(
+                "The folder does not exist.");
+        var previousName = folder.Name;
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            folder.Name = name;
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            folder.Name = previousName;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    public async Task<PuttySessionRefreshResult> RefreshPuttySessionsAsync(
+        WorkspaceDocument target,
+        IEnumerable<ConnectionProfile> importedProfiles,
+        string targetFolderName =
+            PuttySessionRefreshService.DefaultFolderName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(importedProfiles);
+        var source = new ConnectionSourceDescriptor(
+            BuiltInConnectionSourceIds.PuttyRegistry,
+            "PuTTY",
+            targetFolderName,
+            ConnectionSourceItemIdComparison.OrdinalIgnoreCase);
+        var sourceProfiles = importedProfiles.Select(profile =>
+        {
+            ArgumentNullException.ThrowIfNull(profile);
+            var copy = profile.Copy();
+            copy.ConnectionSourceId = source.Id;
+            copy.ConnectionSourceItemId = copy.PuttySessionName;
+            return copy;
+        });
+        var result = await RefreshConnectionSourceAsync(
+                target,
+                source,
+                sourceProfiles,
+                cancellationToken)
+            .ConfigureAwait(false);
+        return new PuttySessionRefreshResult(
+            result.AddedProfiles,
+            result.RefreshedProfiles,
+            result.UnchangedProfiles,
+            result.SkippedImportedProfiles,
+            result.FolderCreated);
+    }
+
+    public async Task<ConnectionSourceRefreshResult>
+        RefreshConnectionSourceAsync(
+            WorkspaceDocument target,
+            ConnectionSourceDescriptor source,
+            IEnumerable<ConnectionProfile> importedProfiles,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(importedProfiles);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folderCollection = target.Folders;
+        var profileCollection = target.Profiles;
+        var previousFolders = folderCollection.ToArray();
+        var previousProfiles = profileCollection.ToArray();
+        var previousConfigurations = previousProfiles
+            .Select(profile => (Profile: profile, Copy: profile.Copy()))
+            .ToArray();
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            var result = _connectionSourceRefresh.Refresh(
+                folderCollection,
+                profileCollection,
+                source,
+                importedProfiles);
+            target.ShellPreferences = ShellPreferencesNormalizer.Normalize(
+                target.ShellPreferences with
+                {
+                    ExpandedFolderIds = target.Folders
+                        .Where(folder => folder.IsExpanded)
+                        .Select(folder => folder.Id)
+                        .ToArray(),
+                });
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+            return result;
+        }
+        catch
+        {
+            foreach (var (profile, copy) in previousConfigurations)
+            {
+                copy.CopyConfigurationTo(profile);
+            }
+
+            folderCollection.Clear();
+            folderCollection.AddRange(previousFolders);
+            profileCollection.Clear();
+            profileCollection.AddRange(previousProfiles);
+            target.Folders = folderCollection;
+            target.Profiles = profileCollection;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
+    private static ConnectionFolder CopyFolder(ConnectionFolder source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return new ConnectionFolder
+        {
+            Id = source.Id,
+            ParentId = source.ParentId,
+            Name = source.Name,
+            IsExpanded = source.IsExpanded,
+        };
+    }
+
+    private static void CopyFolderConfiguration(
+        ConnectionFolder source,
+        ConnectionFolder target)
+    {
+        target.ParentId = source.ParentId;
+        target.Name = source.Name;
+        target.IsExpanded = source.IsExpanded;
+    }
+
+    private static void ValidateUniqueTreeIds(
+        IEnumerable<ConnectionFolder> folders,
+        IEnumerable<ConnectionProfile> profiles,
+        string treeName)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var folder in folders)
+        {
+            if (folder is null)
+            {
+                throw new InvalidDataException(
+                    $"The {treeName} contains a null folder.");
+            }
+
+            ValidateUniqueTreeId(folder.Id, "folder", treeName, ids);
+        }
+
+        foreach (var profile in profiles)
+        {
+            if (profile is null)
+            {
+                throw new InvalidDataException(
+                    $"The {treeName} contains a null profile.");
+            }
+
+            ValidateUniqueTreeId(profile.Id, "profile", treeName, ids);
+        }
+    }
+
+    private static void ValidateTreeGraph(
+        IEnumerable<ConnectionFolder> folders,
+        IEnumerable<ConnectionProfile> profiles,
+        string treeName)
+    {
+        var folderArray = folders.ToArray();
+        var profileArray = profiles.ToArray();
+        ValidateUniqueTreeIds(folderArray, profileArray, treeName);
+
+        var foldersById = folderArray.ToDictionary(folder => folder.Id);
+        foreach (var folder in folderArray)
+        {
+            if (folder.ParentId is Guid parentId &&
+                !foldersById.ContainsKey(parentId))
+            {
+                throw new InvalidDataException(
+                    $"The {treeName} folder '{folder.Id}' references missing " +
+                    $"parent '{parentId}'.");
+            }
+        }
+
+        var visitState = new Dictionary<Guid, byte>();
+        foreach (var folder in folderArray)
+        {
+            var chain = new List<Guid>();
+            var current = folder;
+            while (true)
+            {
+                if (visitState.TryGetValue(current.Id, out var state))
+                {
+                    if (state == 1)
+                    {
+                        throw new InvalidDataException(
+                            $"The {treeName} contains a folder cycle at " +
+                            $"'{current.Id}'.");
+                    }
+
+                    break;
+                }
+
+                visitState[current.Id] = 1;
+                chain.Add(current.Id);
+                if (current.ParentId is not Guid parentId)
+                {
+                    break;
+                }
+
+                current = foldersById[parentId];
+            }
+
+            foreach (var id in chain)
+            {
+                visitState[id] = 2;
+            }
+        }
+
+        foreach (var profile in profileArray)
+        {
+            if (profile.FolderId is Guid folderId &&
+                !foldersById.ContainsKey(folderId))
+            {
+                throw new InvalidDataException(
+                    $"The {treeName} profile '{profile.Id}' references " +
+                    $"missing folder '{folderId}'.");
+            }
+        }
+    }
+
+    private static void ValidateUniqueTreeId(
+        Guid id,
+        string itemKind,
+        string treeName,
+        ISet<Guid> ids)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new InvalidDataException(
+                $"The {treeName} contains a {itemKind} with an empty ID.");
+        }
+
+        if (!ids.Add(id))
+        {
+            throw new InvalidDataException(
+                $"The {treeName} contains duplicate or cross-kind ID '{id}'.");
+        }
+    }
+}

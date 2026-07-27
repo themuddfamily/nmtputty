@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Servers>
+  <Putty>
+    <Node Type="0">
+      <DisplayName>Lab</DisplayName>
+      <Node Type="1">
+        <SavedSession>Serial defaults</SavedSession>
+        <DisplayName>Serial console</DisplayName>
+        <ServerName>COM7</ServerName>
+        <PuttyConType>5</PuttyConType>
+        <Port>0</Port>
+        <UserName />
+      </Node>
+    </Node>
+    <Node Type="1">
+      <SavedSession>Inherited endpoint</SavedSession>
+      <DisplayName>Saved-session endpoint</DisplayName>
+      <ServerName />
+      <PuttyConType>0</PuttyConType>
+      <Port>0</Port>
+      <UserName />
+    </Node>
+  </Putty>
+</Servers>
