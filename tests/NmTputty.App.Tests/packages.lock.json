@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0-windows7.0": {
+      "Velopack": {
+        "type": "Transitive",
+        "resolved": "1.2.0",
+        "contentHash": "Rz67gJL619fSBS6omaSINUxyDuwhIxkm5mmubf7uLd5Qgi6LLKaKCha+QFP6n+Bw/UjA0vutnH4JQfYzn6ANtw=="
+      },
+      "nmtputty": {
+        "type": "Project",
+        "dependencies": {
+          "NmTputty.Core": "[1.0.0, )",
+          "Velopack": "[1.2.0, )"
+        }
+      },
+      "nmtputty.core": {
+        "type": "Project"
+      }
+    }
+  }
+}

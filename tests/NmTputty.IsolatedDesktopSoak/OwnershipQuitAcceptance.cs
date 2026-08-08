@@ -443,14 +443,14 @@ internal static partial class Program
                 "end its terminal process",
             ],
             LaunchTimeout);
-        await WaitForConditionAsync(
-            () =>
-                !ProcessIdentity.IsAlive(
-                    puttyIdentities[alphaWindow.ProcessId]) &&
-                !NativeMethods.IsWindow(alphaWindow.Handle),
+        await WaitForOwnedTerminalExitWithoutNativePromptAsync(
+            desktop,
+            puttyIdentities[alphaWindow.ProcessId],
+            alphaWindow.Handle,
             LaunchTimeout,
             "Confirming owned tab close did not end its terminal.");
         puttyIdentities.Remove(alphaWindow.ProcessId);
+        evidence.OwnedCloseHadNoNativePrompt = true;
         evidence.OwnedCloseEndedOnlySelectedProcess = true;
         await WaitForTabStateAsync(
             mainWindow,
@@ -590,17 +590,10 @@ internal static partial class Program
                 .ToArray();
         evidence.ExternalExcludedFromWorkspace = true;
 
-        if (!NativeMethods.PostMessage(
-                externalWindow.Handle,
-                NativeMethods.WmClose,
-                IntPtr.Zero,
-                IntPtr.Zero))
-        {
-            throw new Win32Exception(
-                System.Runtime.InteropServices.Marshal
-                    .GetLastWin32Error(),
-                "Could not close the preserved external terminal.");
-        }
+        // This process is owned by the acceptance harness, not NMT PuTTY.
+        // Its WarnOnClose=1 setting is intentionally still active, so use a
+        // targeted harness termination after proving NMT preserved it.
+        external.Kill(entireProcessTree: true);
 
         if (!await WaitForExitAsync(
                 external,
@@ -753,7 +746,7 @@ internal static partial class Program
             "NoRemoteWinTitle",
             0,
             RegistryValueKind.DWord);
-        session.SetValue("WarnOnClose", 0, RegistryValueKind.DWord);
+        session.SetValue("WarnOnClose", 1, RegistryValueKind.DWord);
     }
 
     private static async Task WriteOwnershipWorkspaceAsync(
@@ -875,6 +868,44 @@ internal static partial class Program
         throw new TimeoutException(
             $"PuTTY PID {processId} did not expose the expected " +
             $"standalone '{title}' window. Last title: '{last?.Title}'.");
+    }
+
+    private static async Task
+        WaitForOwnedTerminalExitWithoutNativePromptAsync(
+            IntPtr desktop,
+            ProcessIdentity processIdentity,
+            IntPtr terminalWindow,
+            TimeSpan timeout,
+            string failureMessage)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            var nativePrompt = NativeMethods
+                .EnumerateDesktopWindows(desktop)
+                .Select(NativeMethods.DescribeWindow)
+                .FirstOrDefault(window =>
+                    window.ProcessId == processIdentity.ProcessId &&
+                    window.ClassName.Equals(
+                        "#32770",
+                        StringComparison.OrdinalIgnoreCase));
+            if (nativePrompt is not null)
+            {
+                throw new InvalidOperationException(
+                    "PuTTY displayed its own close confirmation after " +
+                    "NMT PuTTY had already confirmed the owned session.");
+            }
+
+            if (!ProcessIdentity.IsAlive(processIdentity) &&
+                !NativeMethods.IsWindow(terminalWindow))
+            {
+                return;
+            }
+
+            await Task.Delay(PollInterval);
+        }
+
+        throw new TimeoutException(failureMessage);
     }
 
     private static async Task<NativeWindowSnapshot>
@@ -1243,6 +1274,8 @@ internal sealed class OwnershipQuitEvidence
     public string OwnedClosePrompt { get; set; } = string.Empty;
 
     public bool OwnedCloseCancelPreservedSession { get; set; }
+
+    public bool OwnedCloseHadNoNativePrompt { get; set; }
 
     public bool OwnedCloseEndedOnlySelectedProcess { get; set; }
 

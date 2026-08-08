@@ -138,6 +138,12 @@ public sealed class MtputtyXmlImportService
         {
             Folders = context.Folders,
             Profiles = context.Profiles,
+            ShellPreferences = new ShellPreferences
+            {
+                TreeSort = SessionTreeSortPreference.Manual,
+                SortFoldersFirst = false,
+                ManualTreeItemOrder = context.TreeItemOrder.ToArray(),
+            },
         };
         JsonWorkspaceStore.ValidateBounds(workspace);
         return new MtputtyXmlImportResult(
@@ -292,6 +298,7 @@ public sealed class MtputtyXmlImportService
             Name = "Imported folder",
         };
         context.Folders.Add(folder);
+        context.TreeItemOrder.Add(folder.Id);
 
         var depth = reader.Depth;
         if (reader.IsEmptyElement)
@@ -405,6 +412,7 @@ public sealed class MtputtyXmlImportService
         }
 
         context.Profiles.Add(profile);
+        context.TreeItemOrder.Add(profile.Id);
     }
 
     private static ConnectionProfile? CreateProfile(
@@ -742,6 +750,8 @@ public sealed class MtputtyXmlImportService
         public List<ConnectionFolder> Folders { get; } = [];
 
         public List<ConnectionProfile> Profiles { get; } = [];
+
+        public List<Guid> TreeItemOrder { get; } = [];
 
         public bool FoundServers { get; set; }
 

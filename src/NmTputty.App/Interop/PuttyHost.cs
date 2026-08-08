@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Threading;
 using NmTputty.App.Services;
 using NmTputty.Core.Automation;
@@ -18,6 +19,7 @@ public sealed class PuttyHost :
     ILifecycleTerminalHost
 {
     private const int GwlStyle = -16;
+    private const uint GwOwner = 4;
     private const long WsChild = 0x40000000L;
     private const long WsVisible = 0x10000000L;
     private const long WsClipSiblings = 0x04000000L;
@@ -25,6 +27,12 @@ public sealed class PuttyHost :
     private const long WsPopup = unchecked((long)0x80000000);
     private const uint WmClose = 0x0010;
     private const uint WmSystemCommand = 0x0112;
+    private const uint WmMouseActivate = 0x0021;
+    private const uint WmParentNotify = 0x0210;
+    private const uint WmLeftButtonDown = 0x0201;
+    private const uint WmRightButtonDown = 0x0204;
+    private const uint WmMiddleButtonDown = 0x0207;
+    private const uint WmXButtonDown = 0x020B;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
@@ -48,6 +56,7 @@ public sealed class PuttyHost :
     private readonly IReadOnlyList<string> _arguments;
     private readonly IntPtr _existingWindowHandle;
     private readonly string? _expectedWindowClassName;
+    private readonly PuttyCloseWarningSuppression? _closeWarningSuppression;
     private readonly bool _ownsProcess = true;
     private readonly TaskCompletionSource<bool> _hostReady =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -57,6 +66,10 @@ public sealed class PuttyHost :
     private IntPtr _originalStyle;
     private string? _hostedWindowClassName;
     private Process? _process;
+    private OwnedProcessLifetimeJob? _ownedProcessLifetime;
+    private PuttyCloseWarningSuppressionScope?
+        _closeWarningSuppressionScope;
+    private TerminalInputQueueAttachment? _inputQueueAttachment;
     private int _lastExitKind = -1;
     private long _activeOperationGeneration;
     private bool _starting;
@@ -75,12 +88,14 @@ public sealed class PuttyHost :
     public PuttyHost(
         string puttyPath,
         IReadOnlyList<string> arguments,
-        string? expectedWindowClassName = null)
+        string? expectedWindowClassName = null,
+        PuttyCloseWarningSuppression? closeWarningSuppression = null)
     {
         _puttyPath = puttyPath;
         _arguments = arguments;
         _expectedWindowClassName = NormalizeExpectedWindowClassName(
             expectedWindowClassName);
+        _closeWarningSuppression = closeWarningSuppression;
         Focusable = true;
     }
 
@@ -230,11 +245,20 @@ public sealed class PuttyHost :
                     "Discovering terminal window"),
                 cancellationToken)
             .ConfigureAwait(false);
-        var handle = await WaitForMainWindowAsync(
-                process,
-                TimeSpan.FromSeconds(15),
-                cancellationToken)
-            .ConfigureAwait(false);
+        IntPtr handle;
+        try
+        {
+            handle = await WaitForMainWindowAsync(
+                    process,
+                    _expectedWindowClassName,
+                    TimeSpan.FromSeconds(15),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            ReleaseCloseWarningSuppression();
+        }
         cancellationToken.ThrowIfCancellationRequested();
         if (_activeOperationGeneration != operationGeneration ||
             !ReferenceEquals(_process, process))
@@ -291,14 +315,10 @@ public sealed class PuttyHost :
             return;
         }
 
+        await CleanupNativeOwnershipAsync(ownership, cancellationToken)
+            .ConfigureAwait(false);
         await InvokeOnDispatcherAsync(
-                () =>
-                {
-                    CleanupNativeOwnership(ownership);
-                    _starting = false;
-                    _discoveredWindowHandle = IntPtr.Zero;
-                    _hostedWindowClassName = null;
-                },
+                ResetCleanupState,
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -318,14 +338,12 @@ public sealed class PuttyHost :
         }
 
         ValidateOwnership(ownership.Value);
+        await CleanupNativeOwnershipAsync(
+                ownership.Value,
+                cancellationToken)
+            .ConfigureAwait(false);
         await InvokeOnDispatcherAsync(
-                () =>
-                {
-                    CleanupNativeOwnership(ownership.Value);
-                    _starting = false;
-                    _discoveredWindowHandle = IntPtr.Zero;
-                    _hostedWindowClassName = null;
-                },
+                ResetCleanupState,
                 cancellationToken)
             .ConfigureAwait(false);
     }
@@ -366,6 +384,7 @@ public sealed class PuttyHost :
         }
 
         ReleaseProcessReference();
+        ReleaseInputQueueAttachment();
         if (hwnd.Handle != IntPtr.Zero)
         {
             DestroyWindow(hwnd.Handle);
@@ -384,13 +403,70 @@ public sealed class PuttyHost :
         ResizeChild();
     }
 
-    public void FocusTerminal()
+    protected override IntPtr WndProc(
+        IntPtr window,
+        int message,
+        IntPtr wParam,
+        IntPtr lParam,
+        ref bool handled)
     {
-        if (TryValidateHostedWindow())
+        if (unchecked((uint)message) == WmMouseActivate ||
+            unchecked((uint)message) == WmParentNotify &&
+            IsMouseButtonDownMessage(
+                unchecked((uint)wParam.ToInt64()) & 0xFFFF))
         {
-            _ = TerminalFocusInterop.TryFocus(_puttyHandle);
+            if (!FocusTerminal())
+            {
+                QueueFocusAfterNativeClick();
+            }
         }
+
+        return base.WndProc(
+            window,
+            message,
+            wParam,
+            lParam,
+            ref handled);
     }
+
+    public bool FocusTerminal()
+    {
+        if (!TryValidateHostedWindow())
+        {
+            return false;
+        }
+
+        var previousFocus = Keyboard.FocusedElement;
+        Keyboard.ClearFocus();
+        FocusManager.SetFocusedElement(
+            FocusManager.GetFocusScope(this),
+            this);
+        _ = Keyboard.Focus(this);
+        var attachment = _inputQueueAttachment;
+        var focused = attachment is not null
+            ? attachment.TryFocus(_puttyHandle)
+            : TerminalFocusInterop.TryFocus(_puttyHandle);
+        if (!focused && previousFocus is not null)
+        {
+            _ = Keyboard.Focus(previousFocus);
+        }
+
+        return focused;
+    }
+
+    private void QueueFocusAfterNativeClick()
+    {
+        Dispatcher.BeginInvoke(
+            () => _ = FocusTerminal(),
+            DispatcherPriority.ContextIdle);
+    }
+
+    private static bool IsMouseButtonDownMessage(uint message) =>
+        message is
+            WmLeftButtonDown or
+            WmRightButtonDown or
+            WmMiddleButtonDown or
+            WmXButtonDown;
 
     public void SetTerminalVisible(bool visible)
     {
@@ -538,33 +614,118 @@ public sealed class PuttyHost :
     {
         EnsureAttached();
         Marshal.SetLastPInvokeError(0);
-        if (SetParent(_puttyHandle, IntPtr.Zero) == IntPtr.Zero)
+        if (SetParent(_puttyHandle, IntPtr.Zero) == IntPtr.Zero &&
+            Marshal.GetLastPInvokeError() != 0)
         {
             var error = Marshal.GetLastPInvokeError();
-            throw error == 0
-                ? new InvalidOperationException(
-                    "The terminal window could not be detached from its host.")
-                : new Win32Exception(
-                    error,
-                    "The terminal window could not be detached from its host.");
+            throw new Win32Exception(
+                error,
+                "The terminal window could not be detached from its host.");
         }
 
-        // Once reparenting succeeds, disposal must never treat this external
-        // top-level window as an owned child, even if cosmetic restoration is
-        // only partially successful.
+        try
+        {
+            SetWindowStyleChecked(
+                _puttyHandle,
+                _originalStyle,
+                "Could not restore the detached terminal style.");
+            if (!SetWindowPos(
+                    _puttyHandle,
+                    IntPtr.Zero,
+                    100,
+                    100,
+                    Math.Max(800, (int)ActualWidth),
+                    Math.Max(500, (int)ActualHeight),
+                    SwpNoActivate | SwpFrameChanged))
+            {
+                throw new Win32Exception(
+                    Marshal.GetLastPInvokeError(),
+                    "Could not restore the detached terminal frame.");
+            }
+
+            _ = ShowWindow(_puttyHandle, SwShow);
+            if (!IsWindowVisible(_puttyHandle))
+            {
+                throw new InvalidOperationException(
+                    "The detached terminal window could not be made visible.");
+            }
+
+            ReleaseInputQueueAttachment();
+            ReleaseOwnedProcessLifetimeForDetach();
+        }
+        catch (Exception exception)
+        {
+            if (TryRestoreEmbeddedAfterDetachFailure())
+            {
+                throw new InvalidOperationException(
+                    "The terminal could not be detached. It was restored " +
+                    "inside NMT PuTTY and can be retried.",
+                    exception);
+            }
+
+            // Reparenting succeeded but rollback did not. Record external
+            // ownership before reporting the failure so later disposal never
+            // destroys a top-level window that no longer belongs to us.
+            _detached = true;
+            StopTitleTimer();
+            var cleanupFailures = new List<Exception>();
+            try
+            {
+                ReleaseInputQueueAttachment();
+            }
+            catch (Exception cleanupException)
+            {
+                cleanupFailures.Add(cleanupException);
+            }
+
+            try
+            {
+                ReleaseOwnedProcessLifetimeForDetach();
+            }
+            catch (Exception cleanupException)
+            {
+                cleanupFailures.Add(cleanupException);
+            }
+
+            if (cleanupFailures.Count > 0)
+            {
+                throw new AggregateException(
+                    "The terminal detached incompletely and its native " +
+                    "ownership could not be fully released.",
+                    new[] { exception }.Concat(cleanupFailures));
+            }
+
+            throw new InvalidOperationException(
+                "The terminal detached, but its top-level window could not " +
+                "be fully restored.",
+                exception);
+        }
+
         _detached = true;
         StopTitleTimer();
-        SetWindowLongPtr(_puttyHandle, GwlStyle, _originalStyle);
-        SetWindowPos(
-            _puttyHandle,
-            IntPtr.Zero,
-            100,
-            100,
-            Math.Max(800, (int)ActualWidth),
-            Math.Max(500, (int)ActualHeight),
-            SwpNoActivate | SwpFrameChanged);
-        ShowWindow(_puttyHandle, SwShow);
         StatusChanged?.Invoke(this, "Detached");
+    }
+
+    private bool TryRestoreEmbeddedAfterDetachFailure()
+    {
+        try
+        {
+            Marshal.SetLastPInvokeError(0);
+            if (SetParent(_puttyHandle, _hostHandle) == IntPtr.Zero &&
+                Marshal.GetLastPInvokeError() != 0)
+            {
+                return false;
+            }
+
+            RefreshEmbeddedWindowFrame(visible: true);
+            MeasureNonClientArea();
+            ResizeChild();
+            return IsAttached;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public void CloseProcess()
@@ -661,25 +822,102 @@ public sealed class PuttyHost :
         _activeOperationGeneration = operationGeneration;
         _starting = true;
         _discoveredWindowHandle = IntPtr.Zero;
+        ReleaseInputQueueAttachment();
         _puttyHandle = IntPtr.Zero;
         _originalStyle = IntPtr.Zero;
         _hostedWindowClassName = null;
+        StatusChanged?.Invoke(this, "Launching terminal process");
+        ReleaseCloseWarningSuppression();
+        Process? process = null;
+        try
+        {
+            _closeWarningSuppressionScope =
+                _closeWarningSuppression?.Acquire();
+            var launchArguments =
+                _closeWarningSuppressionScope?.TemporarySessionName is
+                    string temporarySessionName
+                    ? CreateSuppressedLaunchArguments(
+                        _arguments,
+                        temporarySessionName)
+                    : _arguments;
+            var startInfo = CreateOwnedProcessStartInfo(
+                _puttyPath,
+                launchArguments);
+            process = Process.Start(startInfo)
+                ?? throw new InvalidOperationException(
+                    "Windows did not start the terminal process.");
+            _ownedProcessLifetime = OwnedProcessLifetimeJob.Attach(process);
+            _process = process;
+        }
+        catch
+        {
+            if (process is not null)
+            {
+                TryTerminateUnprotectedOwnedProcess(process);
+                process.Dispose();
+            }
+
+            ReleaseCloseWarningSuppression();
+            throw;
+        }
+
+        Volatile.Write(ref _lastExitKind, -1);
+        ConfigureProcessEvents(_process);
+    }
+
+    internal static ProcessStartInfo CreateOwnedProcessStartInfo(
+        string executablePath,
+        IReadOnlyList<string> arguments)
+    {
         var startInfo = new ProcessStartInfo
         {
-            FileName = _puttyPath,
+            FileName = executablePath,
+            // Never let a child terminal inherit NMT PuTTY's installed
+            // `current` directory. A surviving terminal would keep that
+            // directory locked and prevent Velopack from replacing it.
+            WorkingDirectory = Path.GetDirectoryName(
+                Path.GetFullPath(executablePath)) ?? AppContext.BaseDirectory,
             UseShellExecute = false,
+            WindowStyle = ProcessWindowStyle.Hidden,
         };
-        foreach (var argument in _arguments)
+        foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }
 
-        StatusChanged?.Invoke(this, "Launching terminal process");
-        _process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException(
-                "Windows did not start the terminal process.");
-        Volatile.Write(ref _lastExitKind, -1);
-        ConfigureProcessEvents(_process);
+        return startInfo;
+    }
+
+    internal static IReadOnlyList<string> CreateSuppressedLaunchArguments(
+        IReadOnlyList<string> arguments,
+        string temporarySessionName)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentException.ThrowIfNullOrWhiteSpace(temporarySessionName);
+        var result = new List<string>(arguments.Count + 2)
+        {
+            "-load",
+            temporarySessionName,
+        };
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            if (string.Equals(
+                    arguments[index],
+                    "-load",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                if (index + 1 < arguments.Count)
+                {
+                    index++;
+                }
+
+                continue;
+            }
+
+            result.Add(arguments[index]);
+        }
+
+        return result;
     }
 
     private async Task HostWindowCoreAsync(
@@ -793,7 +1031,7 @@ public sealed class PuttyHost :
             }
 
             reparented = true;
-            ApplyEmbeddedWindowStyle();
+            ApplyEmbeddedWindowStyle(visible: !_ownsProcess);
             if (!SetWindowPos(
                     _puttyHandle,
                     IntPtr.Zero,
@@ -841,13 +1079,22 @@ public sealed class PuttyHost :
         }
 
         EnsureAttached();
-        RefreshEmbeddedWindowFrame();
+        RefreshEmbeddedWindowFrame(visible: !_ownsProcess);
         MeasureNonClientArea();
         ResizeChild();
+        if (_ownsProcess)
+        {
+            _ = ShowWindow(_puttyHandle, SwShow);
+        }
+
+        ReleaseInputQueueAttachment();
+        _inputQueueAttachment = TerminalFocusInterop.Attach(
+            _hostHandle,
+            _puttyHandle);
         StatusChanged?.Invoke(this, "Connected");
         StartTitleTimer();
         Attached?.Invoke(this);
-        FocusTerminal();
+        _ = FocusTerminal();
     }
 
     private async ValueTask WaitForHostAsync(
@@ -893,23 +1140,144 @@ public sealed class PuttyHost :
         }
     }
 
-    private void CleanupNativeOwnership(TerminalHostOwnership ownership)
+    private async ValueTask CleanupNativeOwnershipAsync(
+        TerminalHostOwnership ownership,
+        CancellationToken cancellationToken)
     {
         if (_detached)
         {
-            ReleaseProcessReference();
+            await InvokeOnDispatcherAsync(
+                    ReleaseProcessReference,
+                    cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 
         if (ownership == TerminalHostOwnership.Owned)
         {
-            CloseProcess();
-            ReleaseProcessReference();
+            await CloseOwnedProcessAsync(cancellationToken)
+                .ConfigureAwait(false);
+            await InvokeOnDispatcherAsync(
+                    ReleaseProcessReference,
+                    cancellationToken)
+                .ConfigureAwait(false);
             return;
         }
 
-        CleanupAttachedWindow();
-        ReleaseProcessReference();
+        await InvokeOnDispatcherAsync(
+                () =>
+                {
+                    CleanupAttachedWindow();
+                    ReleaseProcessReference();
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private void ResetCleanupState()
+    {
+        _starting = false;
+        _discoveredWindowHandle = IntPtr.Zero;
+        _hostedWindowClassName = null;
+    }
+
+    private async ValueTask CloseOwnedProcessAsync(
+        CancellationToken cancellationToken)
+    {
+        Process? process = null;
+        var closeRequested = false;
+        await InvokeOnDispatcherAsync(
+                () =>
+                {
+                    process = _process;
+                    if (process is null || HasProcessExited(process))
+                    {
+                        return;
+                    }
+
+                    StopProcessExitTimer(process);
+                    if (_puttyHandle != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            EnsureAttached();
+                            closeRequested = PostMessage(
+                                _puttyHandle,
+                                WmClose,
+                                IntPtr.Zero,
+                                IntPtr.Zero);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            ClearHostedWindowReference();
+                        }
+                    }
+
+                    if (!closeRequested)
+                    {
+                        closeRequested = process.CloseMainWindow();
+                    }
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (process is null || HasProcessExited(process))
+        {
+            return;
+        }
+
+        if (closeRequested &&
+            await WaitForProcessExitAsync(
+                    process,
+                    TimeSpan.FromSeconds(2),
+                    cancellationToken)
+                .ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            process.Kill(entireProcessTree: true);
+            if (!await WaitForProcessExitAsync(
+                    process,
+                    TimeSpan.FromSeconds(2),
+                    cancellationToken)
+                .ConfigureAwait(false))
+            {
+                throw new InvalidOperationException(
+                    "The owned terminal process did not exit after termination.");
+            }
+        }
+        catch (Exception exception) when (
+            (exception is InvalidOperationException or
+                Win32Exception or
+                NotSupportedException) &&
+            HasProcessExited(process))
+        {
+            // The process exited between the state check and termination.
+        }
+    }
+
+    private static async Task<bool> WaitForProcessExitAsync(
+        Process process,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        using var timeoutSource = CancellationTokenSource
+            .CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        try
+        {
+            await process.WaitForExitAsync(timeoutSource.Token)
+                .ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+            return HasProcessExited(process);
+        }
     }
 
     private void CleanupAttachedWindow()
@@ -938,6 +1306,7 @@ public sealed class PuttyHost :
     private void ClearHostedWindowReference()
     {
         StopTitleTimer();
+        ReleaseInputQueueAttachment();
         _puttyHandle = IntPtr.Zero;
         _discoveredWindowHandle = IntPtr.Zero;
         _originalStyle = IntPtr.Zero;
@@ -1056,16 +1425,82 @@ public sealed class PuttyHost :
 
     private void ReleaseProcessReference()
     {
+        ReleaseCloseWarningSuppression();
+        ReleaseInputQueueAttachment();
         StopTitleTimer();
         var process = _process;
         if (process is null)
         {
+            ReleaseOwnedProcessLifetime();
             return;
         }
 
         _process = null;
         StopProcessExitTimer(process);
+        ReleaseOwnedProcessLifetime();
         process.Dispose();
+    }
+
+    private void ReleaseOwnedProcessLifetimeForDetach()
+    {
+        var lifetime = _ownedProcessLifetime;
+        if (lifetime is null)
+        {
+            return;
+        }
+
+        lifetime.AllowProcessToSurviveClose();
+        _ownedProcessLifetime = null;
+    }
+
+    private void ReleaseOwnedProcessLifetime()
+    {
+        var lifetime = _ownedProcessLifetime;
+        _ownedProcessLifetime = null;
+        lifetime?.Dispose();
+    }
+
+    private static void TryTerminateUnprotectedOwnedProcess(Process process)
+    {
+        try
+        {
+            if (!HasProcessExited(process))
+            {
+                process.Kill(entireProcessTree: true);
+                _ = process.WaitForExit(2_000);
+            }
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException or
+                Win32Exception or
+                NotSupportedException)
+        {
+            // Starting without lifetime protection is unsafe. Termination is
+            // best-effort here and the launch still fails visibly.
+        }
+    }
+
+    private void ReleaseCloseWarningSuppression()
+    {
+        Interlocked.Exchange(
+                ref _closeWarningSuppressionScope,
+                null)
+            ?.Dispose();
+    }
+
+    private void ReleaseInputQueueAttachment()
+    {
+        var attachment = Volatile.Read(ref _inputQueueAttachment);
+        if (attachment is null)
+        {
+            return;
+        }
+
+        attachment.Dispose();
+        _ = Interlocked.CompareExchange(
+            ref _inputQueueAttachment,
+            null,
+            attachment);
     }
 
     private static bool HasProcessExited(Process process)
@@ -1149,11 +1584,8 @@ public sealed class PuttyHost :
                     return;
                 }
 
-                _puttyHandle = IntPtr.Zero;
-                _discoveredWindowHandle = IntPtr.Zero;
-                _hostedWindowClassName = null;
+                ClearHostedWindowReference();
                 _starting = false;
-                StopTitleTimer();
                 if (!_detached)
                 {
                     StatusChanged?.Invoke(this, "Disconnected");
@@ -1224,6 +1656,7 @@ public sealed class PuttyHost :
 
     private static async Task<IntPtr> WaitForMainWindowAsync(
         Process process,
+        string? expectedWindowClassName,
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
@@ -1245,6 +1678,14 @@ public sealed class PuttyHost :
                 return process.MainWindowHandle;
             }
 
+            var hiddenWindow = FindUniqueTopLevelProcessWindow(
+                process.Id,
+                expectedWindowClassName);
+            if (hiddenWindow != IntPtr.Zero)
+            {
+                return hiddenWindow;
+            }
+
             await Task.Delay(50, cancellationToken);
         }
 
@@ -1252,6 +1693,44 @@ public sealed class PuttyHost :
             TerminalFailureStage.Discovery,
             TerminalLifecycleFailureCodes.WindowDiscoveryTimedOut,
             "Timed out while waiting for the terminal window.");
+    }
+
+    private static IntPtr FindUniqueTopLevelProcessWindow(
+        int processId,
+        string? expectedWindowClassName)
+    {
+        var match = IntPtr.Zero;
+        var ambiguous = false;
+        _ = EnumWindows(
+            (window, _) =>
+            {
+                if (GetWindowThreadProcessId(window, out var nativeProcessId) ==
+                        0 ||
+                    nativeProcessId != unchecked((uint)processId) ||
+                    GetWindow(window, GwOwner) != IntPtr.Zero)
+                {
+                    return true;
+                }
+
+                if (expectedWindowClassName is not null &&
+                    !ReadWindowClassName(window).Equals(
+                        expectedWindowClassName,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (match != IntPtr.Zero)
+                {
+                    ambiguous = true;
+                    return false;
+                }
+
+                match = window;
+                return true;
+            },
+            IntPtr.Zero);
+        return ambiguous ? IntPtr.Zero : match;
     }
 
     private void EnsureAttached()
@@ -1475,23 +1954,27 @@ public sealed class PuttyHost :
             (windowRect.Bottom - windowRect.Top) - (clientRect.Bottom - clientRect.Top));
     }
 
-    private void ApplyEmbeddedWindowStyle()
+    private void ApplyEmbeddedWindowStyle(bool visible)
     {
         var embeddedStyle =
             (_originalStyle.ToInt64() &
              ~(WsOverlappedWindow | WsPopup)) |
             WsChild |
-            WsVisible |
             WsClipSiblings;
+        if (visible)
+        {
+            embeddedStyle |= WsVisible;
+        }
+
         SetWindowStyleChecked(
             _puttyHandle,
             new IntPtr(embeddedStyle),
             "Could not apply the embedded terminal style.");
     }
 
-    private void RefreshEmbeddedWindowFrame()
+    private void RefreshEmbeddedWindowFrame(bool visible)
     {
-        ApplyEmbeddedWindowStyle();
+        ApplyEmbeddedWindowStyle(visible);
         if (!SetWindowPos(
                 _puttyHandle,
                 IntPtr.Zero,
@@ -1593,7 +2076,20 @@ public sealed class PuttyHost :
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(
+        EnumWindowsCallback callback,
+        IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr window, uint command);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(
@@ -1685,6 +2181,10 @@ public sealed class PuttyHost :
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
     private static extern IntPtr SetWindowLongPtr64(IntPtr window, int index, IntPtr value);
+
+    private delegate bool EnumWindowsCallback(
+        IntPtr window,
+        IntPtr parameter);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint

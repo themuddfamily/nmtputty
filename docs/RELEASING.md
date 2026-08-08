@@ -12,6 +12,10 @@ checks must not be run on a desktop that is currently in use.
 
 ## Preflight
 
+Install the exact SDK named by `global.json` (currently 9.0.316). SDK roll
+forward is disabled, NuGet restore is locked to each committed
+`packages.lock.json`, and CI installs that same exact SDK.
+
 The reproducible headless subset runs in the pinned .NET SDK container:
 
 ```text
@@ -59,20 +63,26 @@ top-level directory.
 
 ## Build packages
 
-Choose a semantic version that has not already been packaged:
+Set the semantic version once in `NmTputty.App.csproj`, then build the
+candidate from that single source:
 
 ```powershell
-./scripts/package.ps1 -Version 0.1.0
+./scripts/package.ps1
 ```
 
 The script creates:
 
 ```text
-artifacts/packages/<version>/nmtputty-portable-win-x64/
-artifacts/packages/<version>/nmtputty-<version>-portable-win-x64.zip
-artifacts/packages/<version>/nmtputty-framework-dependent/
-artifacts/packages/<version>/nmtputty-installer-win-x64/
-artifacts/packages/<version>/SHA256SUMS.txt
+dist/NmTputty-win-Setup.exe
+dist/NmTputty-<version>-full.nupkg
+dist/nmtputty-portable-win-x64/
+dist/nmtputty-<version>-portable-win-x64.zip
+dist/nmtputty-framework-dependent/
+dist/assets.win.json
+dist/RELEASES
+dist/releases.win.json
+dist/SHA256SUMS.txt
+dist/BUILD-INPUTS.sha256
 ```
 
 If the application icon changed, rebuild the Windows ICO before packaging:
@@ -85,12 +95,19 @@ The portable folder must contain only `nmtputty.exe`, `portable.marker`, and
 `LICENSE.txt`.
 The framework-dependent folder requires the .NET 8 Desktop Runtime. PuTTY is a
 separate dependency in both packages. `package.ps1` publishes into a unique
-staging directory, validates every required file and the complete recursive
-portable inventory, writes SHA-256/length evidence for every distributed
-payload, and only then exposes the version directory. A failed publish removes
-its staging directory. The same gate compares the icon embedded in every
-application publish and Setup with the source ICO, preventing a generic or
-stale icon from entering one distribution variant. CI invokes this same
+temporary staging directory, validates every required file and the complete
+recursive portable inventory, writes SHA-256/length evidence for every
+distributed payload, and only then replaces `dist/`. A failed publish removes
+its staging directory and preserves the previous distribution. The installer
+therefore always has the stable name `dist/NmTputty-win-Setup.exe`. The same
+gate compares the icon embedded in every application publish and Setup with the
+source ICO, preventing a generic or stale icon from entering one distribution
+variant. `BUILD-INPUTS.sha256` permits an identical rebuild but rejects changed
+release inputs under a version already present in `dist/`; increment the
+project version before packaging changed binaries. Its inputs include
+`global.json`, locked application/Core dependencies, the package tool manifest,
+source, and build properties; the script also rejects a resolved SDK different
+from the pinned version. CI invokes this same
 packaging script, independently
 recomputes every length and SHA-256 entry, requires exact manifest coverage, and
 uploads the complete candidate directory. CI also fails if application or test

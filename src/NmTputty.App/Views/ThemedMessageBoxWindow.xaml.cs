@@ -18,7 +18,8 @@ public partial class ThemedMessageBoxWindow : Window
         MessageBoxButton buttons,
         MessageBoxImage image,
         MessageBoxResult defaultResult,
-        MessageBoxOptions options)
+        MessageBoxOptions options,
+        string? optionText = null)
     {
         InitializeComponent();
 
@@ -30,10 +31,25 @@ public partial class ThemedMessageBoxWindow : Window
         _closeResult = GetCloseResult(buttons);
         ConfigureIcon(image);
         ConfigureOptions(options);
+        ConfigureOption(optionText);
         ConfigureButtons(buttons, defaultResult);
     }
 
     internal MessageBoxResult Result { get; private set; }
+
+    internal bool IsOptionChecked => OptionCheckBox.IsChecked == true;
+
+    private void ConfigureOption(string? optionText)
+    {
+        if (string.IsNullOrWhiteSpace(optionText))
+        {
+            return;
+        }
+
+        OptionCheckBox.Content = optionText;
+        AutomationProperties.SetName(OptionCheckBox, optionText);
+        OptionCheckBox.Visibility = Visibility.Visible;
+    }
 
     private void ConfigureIcon(MessageBoxImage image)
     {
@@ -197,6 +213,10 @@ public partial class ThemedMessageBoxWindow : Window
         }
     }
 }
+
+public readonly record struct AppMessageBoxCheckboxResult(
+    MessageBoxResult Result,
+    bool IsChecked);
 
 public static class AppMessageBox
 {
@@ -367,6 +387,29 @@ public static class AppMessageBox
             defaultResult,
             options);
 
+    public static AppMessageBoxCheckboxResult ShowWithCheckbox(
+        Window owner,
+        string messageBoxText,
+        string caption,
+        string checkboxText,
+        MessageBoxButton button,
+        MessageBoxImage icon,
+        MessageBoxResult defaultResult = MessageBoxResult.None)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(checkboxText);
+
+        return ShowDetailedCore(
+            owner,
+            messageBoxText,
+            caption,
+            button,
+            icon,
+            defaultResult,
+            MessageBoxOptions.None,
+            checkboxText);
+    }
+
     private static MessageBoxResult ShowCore(
         Window? owner,
         string message,
@@ -374,7 +417,26 @@ public static class AppMessageBox
         MessageBoxButton buttons,
         MessageBoxImage image,
         MessageBoxResult defaultResult,
-        MessageBoxOptions options)
+        MessageBoxOptions options) =>
+        ShowDetailedCore(
+            owner,
+            message,
+            caption,
+            buttons,
+            image,
+            defaultResult,
+            options,
+            optionText: null).Result;
+
+    private static AppMessageBoxCheckboxResult ShowDetailedCore(
+        Window? owner,
+        string message,
+        string caption,
+        MessageBoxButton buttons,
+        MessageBoxImage image,
+        MessageBoxResult defaultResult,
+        MessageBoxOptions options,
+        string? optionText)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(caption);
@@ -384,14 +446,15 @@ public static class AppMessageBox
             !application.Dispatcher.CheckAccess())
         {
             return application.Dispatcher.Invoke(
-                () => ShowCore(
+                () => ShowDetailedCore(
                     owner,
                     message,
                     caption,
                     buttons,
                     image,
                     defaultResult,
-                    options));
+                    options,
+                    optionText));
         }
 
         var resolvedOwner = owner ?? application?.Windows
@@ -409,7 +472,8 @@ public static class AppMessageBox
             buttons,
             image,
             defaultResult,
-            options);
+            options,
+            optionText);
         if (resolvedOwner is not null)
         {
             dialog.Owner = resolvedOwner;
@@ -434,7 +498,9 @@ public static class AppMessageBox
         try
         {
             _ = dialog.ShowDialog();
-            return dialog.Result;
+            return new AppMessageBoxCheckboxResult(
+                dialog.Result,
+                dialog.IsOptionChecked);
         }
         finally
         {

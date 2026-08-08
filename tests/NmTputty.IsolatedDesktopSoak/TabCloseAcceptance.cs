@@ -59,6 +59,46 @@ internal static partial class Program
                             ControlType.Button,
                             2,
                             LaunchTimeout);
+                    var sessionTabList =
+                        await WaitForAutomationElementByIdAsync(
+                            mainWindow,
+                            "SessionTabList",
+                            ControlType.List,
+                            LaunchTimeout);
+                    evidence.InitialSessionBarHeight =
+                        sessionTabList.Current.BoundingRectangle.Height;
+                    var sessionTabItems = sessionTabList.FindAll(
+                        TreeScope.Children,
+                        new PropertyCondition(
+                            AutomationElement.ControlTypeProperty,
+                            ControlType.ListItem));
+                    evidence.AccessibleSessionStatuses = sessionTabItems
+                        .Cast<AutomationElement>()
+                        .Select(item => item.Current.ItemStatus)
+                        .ToArray();
+                    evidence.VisibleConnectedStatusTextCount =
+                        sessionTabList.FindAll(
+                            TreeScope.Descendants,
+                            new AndCondition(
+                                new PropertyCondition(
+                                    AutomationElement.ControlTypeProperty,
+                                    ControlType.Text),
+                                new PropertyCondition(
+                                    AutomationElement.NameProperty,
+                                    "Connected")))
+                        .Count;
+                    if (evidence.InitialSessionBarHeight > 36 ||
+                        evidence.VisibleConnectedStatusTextCount != 0 ||
+                        evidence.AccessibleSessionStatuses.Length != 2 ||
+                        evidence.AccessibleSessionStatuses.Any(status =>
+                            status != "Connected"))
+                    {
+                        throw new InvalidOperationException(
+                            "The compact session bar retained visible status " +
+                            "text, exceeded 36 pixels, or lost accessible " +
+                            "connection state.");
+                    }
+
                     evidence.InitialShownCapture = CaptureThemedWindow(
                         mainWindow,
                         outputDirectory,
@@ -172,6 +212,9 @@ internal static partial class Program
                         mainWindow,
                         "Close session",
                         LaunchTimeout);
+                    await CheckDoNotWarnAgainAsync(
+                        cancelDialog,
+                        LaunchTimeout);
                     await InvokeDialogButtonAsync(
                         cancelDialog,
                         "No",
@@ -194,6 +237,11 @@ internal static partial class Program
                             "Choosing No ended a terminal process.");
                     }
 
+                    await WaitForCloseConfirmationPreferenceAsync(
+                        workspacePath,
+                        expected: true,
+                        LaunchTimeout);
+                    evidence.CancelledOptOutWasIgnored = true;
                     evidence.NoCancelledClose = true;
                     beta = await WaitForAutomationElementAsync(
                         mainWindow,
@@ -208,6 +256,9 @@ internal static partial class Program
                         app.Id,
                         mainWindow,
                         "Close session",
+                        LaunchTimeout);
+                    await CheckDoNotWarnAgainAsync(
+                        confirmDialog,
                         LaunchTimeout);
                     await InvokeDialogButtonAsync(
                         confirmDialog,
@@ -236,6 +287,15 @@ internal static partial class Program
                             "Confirming Beta's close ended Alpha.");
                     }
 
+                    await WaitForCloseConfirmationPreferenceAsync(
+                        workspacePath,
+                        expected: false,
+                        LaunchTimeout);
+                    await WaitForOpenSessionIdsAsync(
+                        workspacePath,
+                        [alphaSessionId],
+                        LaunchTimeout);
+                    evidence.ConfirmedOptOutPersisted = true;
                     evidence.YesClosedOnlyTarget = true;
                 }));
 
@@ -248,7 +308,7 @@ internal static partial class Program
                 puttyIdentities,
                 "final-restart",
                 1,
-                async (_, mainWindow, _) =>
+                async (_, mainWindow, hostedWindows) =>
                 {
                     evidence.FinalRestartCloseButtonCount =
                         await WaitForAutomationElementCountByIdAsync(
@@ -257,11 +317,6 @@ internal static partial class Program
                             ControlType.Button,
                             1,
                             LaunchTimeout);
-                    _ = await WaitForAutomationElementAsync(
-                        mainWindow,
-                        "Close Alpha",
-                        ControlType.ListItem,
-                        LaunchTimeout);
                     if (FindAutomationElement(
                             mainWindow,
                             "Close Beta",
@@ -276,21 +331,58 @@ internal static partial class Program
                         outputDirectory,
                         "tab-close-final-restart.png",
                         ("#15191F", "#1E242C"));
+
+                    var alpha = await WaitForAutomationElementAsync(
+                        mainWindow,
+                        "Close Alpha",
+                        ControlType.ListItem,
+                        LaunchTimeout);
+                    var alphaProcessId = hostedWindows.Single().ProcessId;
+                    await InvokeTabCloseButtonAsync(alpha, LaunchTimeout);
+                    await WaitForConditionAsync(
+                        () => !ProcessIdentity.IsAlive(
+                            puttyIdentities[alphaProcessId]),
+                        LaunchTimeout,
+                        "The opted-out close did not end Alpha.");
+                    await WaitForConditionAsync(
+                        () => FindAutomationElement(
+                            mainWindow,
+                            "Close Alpha",
+                            ControlType.ListItem) is null,
+                        LaunchTimeout,
+                        "The opted-out close did not remove Alpha's tab.");
+                    if (FindOwnedDialog(
+                            desktop,
+                            NativeMethods.DescribeWindow(mainWindow).ProcessId,
+                            mainWindow,
+                            "Close session") != IntPtr.Zero)
+                    {
+                        throw new InvalidOperationException(
+                            "A close prompt appeared after the opt-out was persisted.");
+                    }
+
+                    evidence.SubsequentCloseSkippedPrompt = true;
                 }));
 
         var finalDocument = await new JsonWorkspaceStore(workspacePath)
             .LoadAsync();
         evidence.FinalShowCloseButtons =
             finalDocument.ShellPreferences.ShowTabCloseButtons;
+        evidence.FinalConfirmBeforeClosingSessions =
+            finalDocument.Settings.ConfirmBeforeClosingSessions;
+        evidence.FinalConfirmQuitWithOpenSessions =
+            finalDocument.ShellPreferences.ConfirmQuitWithOpenSessions;
         evidence.FinalOpenSessionIds = finalDocument.OpenSessions
             .Select(session => session.Id)
             .ToArray();
         if (!evidence.FinalShowCloseButtons ||
-            !evidence.FinalOpenSessionIds.SequenceEqual([alphaSessionId]))
+            evidence.FinalConfirmBeforeClosingSessions ||
+            !evidence.FinalConfirmQuitWithOpenSessions ||
+            evidence.FinalOpenSessionIds.Length != 0)
         {
             throw new InvalidOperationException(
-                "The final close-button preference or surviving session " +
-                "identity was not persisted.");
+                "The final close-button, warning opt-out, or empty session " +
+                "state was not persisted.");
         }
 
         return evidence;
@@ -312,7 +404,7 @@ internal static partial class Program
                 PuttyPath = puttyPath,
                 Theme = "Dark",
                 RestoreOpenSessions = true,
-                ConfirmBeforeClosingSessions = false,
+                ConfirmBeforeClosingSessions = true,
                 CloseTabsOnNormalExit = false,
                 CloseTabsOnUnexpectedExit = false,
                 TerminalLayout = TerminalLayoutMode.Single,
@@ -364,7 +456,7 @@ internal static partial class Program
                 ShowSessionNavigator = false,
                 ShowSidebar = false,
                 ShowTabCloseButtons = true,
-                ConfirmQuitWithOpenSessions = false,
+                ConfirmQuitWithOpenSessions = true,
             },
         };
 
@@ -730,5 +822,112 @@ internal static partial class Program
             element => element.Current.IsEnabled);
         InvokeAutomationElement(button);
     }
+
+    private static async Task CheckDoNotWarnAgainAsync(
+        IntPtr dialog,
+        TimeSpan timeout)
+    {
+        var checkbox = await WaitForAutomationElementByIdAsync(
+            dialog,
+            "ThemedMessageBoxOptionCheckBox",
+            ControlType.CheckBox,
+            timeout);
+        if (!checkbox.TryGetCurrentPattern(
+                TogglePattern.Pattern,
+                out var patternObject) ||
+            patternObject is not TogglePattern pattern)
+        {
+            throw new InvalidOperationException(
+                "The close warning opt-out does not expose Toggle.");
+        }
+
+        if (pattern.Current.ToggleState != ToggleState.On)
+        {
+            pattern.Toggle();
+        }
+    }
+
+    private static async Task WaitForCloseConfirmationPreferenceAsync(
+        string workspacePath,
+        bool expected,
+        TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                var document = await new JsonWorkspaceStore(workspacePath)
+                    .LoadAsync();
+                if (document.Settings.ConfirmBeforeClosingSessions == expected &&
+                    document.ShellPreferences.ConfirmQuitWithOpenSessions)
+                {
+                    return;
+                }
+            }
+            catch (IOException)
+            {
+                // Retry while the atomic workspace replacement completes.
+            }
+            catch (JsonException)
+            {
+                // Retry a transient read during replacement.
+            }
+
+            await Task.Delay(PollInterval);
+        }
+
+        throw new TimeoutException(
+            $"The close-confirmation preference did not become {expected}.");
+    }
+
+    private static async Task WaitForOpenSessionIdsAsync(
+        string workspacePath,
+        IReadOnlyList<Guid> expected,
+        TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                var document = await new JsonWorkspaceStore(workspacePath)
+                    .LoadAsync();
+                if (document.OpenSessions
+                    .Select(session => session.Id)
+                    .SequenceEqual(expected))
+                {
+                    return;
+                }
+            }
+            catch (IOException)
+            {
+                // Retry while the atomic workspace replacement completes.
+            }
+            catch (JsonException)
+            {
+                // Retry a transient read during replacement.
+            }
+
+            await Task.Delay(PollInterval);
+        }
+
+        throw new TimeoutException(
+            "The closed tab was not removed from durable open-session state.");
+    }
+
+    private static IntPtr FindOwnedDialog(
+        IntPtr desktop,
+        int applicationProcessId,
+        IntPtr mainWindow,
+        string title) =>
+        NativeMethods.EnumerateDesktopWindows(desktop)
+            .Select(NativeMethods.DescribeWindow)
+            .FirstOrDefault(window =>
+                window.ProcessId == applicationProcessId &&
+                window.Handle != mainWindow &&
+                window.Visible &&
+                window.Title == title)
+            ?.Handle ?? IntPtr.Zero;
 
 }

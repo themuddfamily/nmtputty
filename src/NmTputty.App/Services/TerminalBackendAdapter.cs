@@ -291,10 +291,19 @@ public sealed class PuttyCompatibleTerminalBackendAdapter :
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executablePath);
         ArgumentNullException.ThrowIfNull(profile);
+        var sessionsPath = string.Equals(
+                Descriptor.Id,
+                BuiltInTerminalBackends.KittyBackendId,
+                StringComparison.OrdinalIgnoreCase)
+            ? PuttySessionImporter.DefaultKittySessionsKey
+            : PuttySessionImporter.DefaultSessionsKey;
         return new PuttyHost(
             executablePath,
             _commandBuilder.BuildArguments(profile),
-            Descriptor.WindowClassName);
+            Descriptor.WindowClassName,
+            new PuttyCloseWarningSuppression(
+                sessionsPath,
+                profile.PuttySessionName));
     }
 
     public ILifecycleTerminalHost AttachExisting(

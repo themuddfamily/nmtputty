@@ -82,8 +82,13 @@ internal static partial class Program
                 "The hotkey-focus restart reused a PuTTY process.");
         }
 
+        evidence.OwnedTerminalLaunchStayedHidden = evidence.Runs.All(run =>
+            run.OwnedTerminalStayedHiddenUntilEmbedded);
         evidence.ChangedOnlyIsolatedDesktopFocus =
             evidence.Runs.All(run =>
+                run.NativeTerminalClickRestoredFocus &&
+                run.SearchLostFocusAfterTerminalClick &&
+                run.SelectedTabRestoredFocus &&
                 run.SelectedTerminalReceivedFocus &&
                 run.ProcessIdsPreserved &&
                 run.WindowHandlesPreserved);
@@ -117,6 +122,11 @@ internal static partial class Program
             appPath,
             appDirectory,
             desktopName);
+        using var startupMonitorCancellation =
+            new CancellationTokenSource(LaunchTimeout);
+        var startupMonitor = MonitorVisibleTopLevelPuttyAsync(
+            desktop,
+            startupMonitorCancellation.Token);
         using var app = Process.GetProcessById(launched.ProcessId);
         appIdentities[app.Id] = ProcessIdentity.Capture(app);
         run.ApplicationProcessId = app.Id;
@@ -140,6 +150,20 @@ internal static partial class Program
             expectedCount: 2,
             LaunchTimeout,
             windows => windows.Count(window => window.Visible) == 1);
+        startupMonitorCancellation.Cancel();
+        var visibleTopLevelPutty = await startupMonitor;
+        run.OwnedTerminalStayedHiddenUntilEmbedded =
+            visibleTopLevelPutty is null;
+        run.VisibleTopLevelTerminalBeforeEmbedding = visibleTopLevelPutty is null
+            ? string.Empty
+            : NativeMethods.FormatHandle(visibleTopLevelPutty.Handle);
+        if (visibleTopLevelPutty is not null)
+        {
+            throw new InvalidOperationException(
+                "An owned PuTTY top-level window became visible before NMT " +
+                "embedded it.");
+        }
+
         var selectedTerminal = hostedWindows.Single(window => window.Visible);
         run.TerminalProcessIds = hostedWindows
             .Select(window => window.ProcessId)
@@ -186,6 +210,48 @@ internal static partial class Program
         search.SetFocus();
         await WaitForConditionAsync(
             () => NativeMethods
+                    .DescribeGuiThreadFocus(mainWindow)
+                    .FocusWindow == mainWindow &&
+                search.Current.HasKeyboardFocus,
+            LaunchTimeout,
+            "The search box did not own both native and WPF keyboard focus " +
+            "before the terminal-click regression.");
+        if (selectedTerminal.Parent == IntPtr.Zero ||
+            NativeMethods.SendMessageTimeout(
+                selectedTerminal.Parent,
+                NativeMethods.WmParentNotify,
+                new IntPtr(NativeMethods.WmLeftButtonDown),
+                IntPtr.Zero,
+                NativeMethods.SmtoAbortIfHung,
+                5_000,
+                out _) == IntPtr.Zero)
+        {
+            throw new Win32Exception(
+                System.Runtime.InteropServices.Marshal.GetLastWin32Error(),
+                "Could not deliver the native terminal child-click " +
+                "notification.");
+        }
+
+        await WaitForConditionAsync(
+            () => HasSharedTerminalFocus(
+                    mainWindow,
+                    selectedTerminal.Handle) &&
+                !search.Current.HasKeyboardFocus,
+            LaunchTimeout,
+            "Clicking the embedded terminal did not remove WPF focus from " +
+            "the server search box and transfer keyboard input to PuTTY.");
+        var shellFocusAfterNativeClick =
+            NativeMethods.DescribeGuiThreadFocus(mainWindow);
+        run.ShellFocusAfterNativeTerminalClick = NativeMethods.FormatHandle(
+            shellFocusAfterNativeClick.FocusWindow);
+        run.NativeTerminalClickRestoredFocus =
+            shellFocusAfterNativeClick.FocusWindow == selectedTerminal.Handle;
+        run.SearchLostFocusAfterTerminalClick =
+            !search.Current.HasKeyboardFocus;
+
+        search.SetFocus();
+        await WaitForConditionAsync(
+            () => NativeMethods
                 .DescribeGuiThreadFocus(mainWindow)
                 .FocusWindow == mainWindow,
             LaunchTimeout,
@@ -196,7 +262,67 @@ internal static partial class Program
                 .DescribeGuiThreadFocus(selectedTerminal.Handle)
                 .FocusWindow != selectedTerminal.Handle,
             LaunchTimeout,
-            "The isolated PuTTY focus state could not be cleared for the test.");
+            "The isolated PuTTY focus state could not be cleared for the tab test.");
+        var focusBeforeTab = NativeMethods.DescribeGuiThreadFocus(
+            selectedTerminal.Handle);
+        run.FocusBeforeSelectedTab =
+            NativeMethods.FormatHandle(focusBeforeTab.FocusWindow);
+
+        var sessionTabs = await WaitForAutomationElementByIdAsync(
+            mainWindow,
+            "SessionTabList",
+            ControlType.List,
+            LaunchTimeout);
+        var tabItems = sessionTabs.FindAll(
+            TreeScope.Descendants,
+            new PropertyCondition(
+                AutomationElement.ControlTypeProperty,
+                ControlType.ListItem));
+        var selectedTab = tabItems
+            .Cast<AutomationElement>()
+            .Single(item =>
+                item.TryGetCurrentPattern(
+                    SelectionItemPattern.Pattern,
+                    out var selectionPattern) &&
+                selectionPattern is SelectionItemPattern selection &&
+                selection.Current.IsSelected);
+        run.SelectedTabName = selectedTab.Current.Name;
+        selectedTab.SetFocus();
+        await WaitForConditionAsync(
+            () => HasSharedTerminalFocus(
+                mainWindow,
+                selectedTerminal.Handle),
+            LaunchTimeout,
+            "Focusing the already-selected session tab did not return " +
+            "the shell's keyboard input queue to its embedded PuTTY HWND.");
+        var shellFocusAfterTab = NativeMethods.DescribeGuiThreadFocus(
+            mainWindow);
+        var focusAfterTab = NativeMethods.DescribeGuiThreadFocus(
+            selectedTerminal.Handle);
+        run.ShellFocusAfterSelectedTab =
+            NativeMethods.FormatHandle(shellFocusAfterTab.FocusWindow);
+        run.FocusAfterSelectedTab =
+            NativeMethods.FormatHandle(focusAfterTab.FocusWindow);
+        run.SelectedTabRestoredFocus =
+            shellFocusAfterTab.FocusWindow == selectedTerminal.Handle &&
+            focusAfterTab.FocusWindow == selectedTerminal.Handle;
+
+        search.SetFocus();
+        await WaitForConditionAsync(
+            () => NativeMethods
+                .DescribeGuiThreadFocus(mainWindow)
+                .FocusWindow == mainWindow,
+            LaunchTimeout,
+            "The WPF shell did not receive keyboard focus before the " +
+            "explicit focus command.");
+        NativeMethods.ClearKeyboardFocus(selectedTerminal.Handle);
+        await WaitForConditionAsync(
+            () => NativeMethods
+                .DescribeGuiThreadFocus(selectedTerminal.Handle)
+                .FocusWindow != selectedTerminal.Handle,
+            LaunchTimeout,
+            "The isolated PuTTY focus state could not be cleared for the " +
+            "explicit command test.");
         var focusBefore = NativeMethods.DescribeGuiThreadFocus(
             selectedTerminal.Handle);
         run.FocusBeforeCommand =
@@ -218,16 +344,21 @@ internal static partial class Program
 
         InvokeAutomationElement(focusButton);
         await WaitForConditionAsync(
-            () => NativeMethods
-                .DescribeGuiThreadFocus(selectedTerminal.Handle)
-                .FocusWindow == selectedTerminal.Handle,
+            () => HasSharedTerminalFocus(
+                mainWindow,
+                selectedTerminal.Handle),
             LaunchTimeout,
-            "The selected embedded PuTTY HWND did not receive keyboard focus.");
+            "The selected embedded PuTTY HWND did not receive the shell's " +
+            "keyboard input queue.");
+        var shellFocusAfter = NativeMethods.DescribeGuiThreadFocus(mainWindow);
         var focusAfter = NativeMethods.DescribeGuiThreadFocus(
             selectedTerminal.Handle);
+        run.ShellFocusAfterCommand =
+            NativeMethods.FormatHandle(shellFocusAfter.FocusWindow);
         run.FocusAfterCommand =
             NativeMethods.FormatHandle(focusAfter.FocusWindow);
         run.SelectedTerminalReceivedFocus =
+            shellFocusAfter.FocusWindow == selectedTerminal.Handle &&
             focusAfter.FocusWindow == selectedTerminal.Handle;
 
         var finalWindows = NativeMethods.FindHostedPuttyWindows(
@@ -290,6 +421,49 @@ internal static partial class Program
         appIdentities.Remove(app.Id);
         return run;
     }
+
+    private static bool HasSharedTerminalFocus(
+        IntPtr mainWindow,
+        IntPtr terminalWindow) =>
+        NativeMethods.DescribeGuiThreadFocus(mainWindow).FocusWindow ==
+            terminalWindow &&
+        NativeMethods.DescribeGuiThreadFocus(terminalWindow).FocusWindow ==
+            terminalWindow;
+
+    private static Task<NativeWindowSnapshot?>
+        MonitorVisibleTopLevelPuttyAsync(
+            IntPtr desktop,
+            CancellationToken cancellationToken) =>
+        Task.Run(
+            async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var visibleTopLevelPutty = NativeMethods
+                            .EnumerateDesktopWindows(desktop)
+                            .Select(NativeMethods.DescribeWindow)
+                            .FirstOrDefault(window =>
+                                window.Visible &&
+                                window.ClassName.Equals(
+                                    "PuTTY",
+                                    StringComparison.OrdinalIgnoreCase));
+                        if (visibleTopLevelPutty is not null)
+                        {
+                            return visibleTopLevelPutty;
+                        }
+
+                        await Task.Delay(1, cancellationToken);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return null;
+                }
+            },
+            CancellationToken.None);
 
     private static async Task<string> OpenAndReadHotkeyBindingAsync(
         IntPtr desktop,

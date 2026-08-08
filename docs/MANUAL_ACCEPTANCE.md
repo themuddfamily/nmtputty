@@ -29,16 +29,17 @@ an action.
 
 The staged run observes:
 
-1. dragging `Manual Alpha` from the `Source` folder to `Target`;
-2. dragging the `Manual Gamma` tab into first position;
-3. dragging `Manual Beta` to the left, right, top, and bottom edges of the
+1. resizing the custom-frame main window from a physical outer edge or corner;
+2. dragging `Manual Alpha` from the `Source` folder to `Target`;
+3. dragging the `Manual Gamma` tab into first position;
+4. dragging `Manual Beta` to the left, right, top, and bottom edges of the
    `Manual Gamma` pane, including the visible preview/drop;
-4. physically resizing the resulting splitter;
-5. middle-click close with **No**, retaining the session;
-6. middle-click close with **Yes**, removing only the selected session;
-7. a literal `Ctrl+F11` chord moving focus from the tree to the selected
+5. physically resizing the resulting splitter;
+6. middle-click close with **No**, retaining the session;
+7. middle-click close with **Yes**, removing only the selected session;
+8. a literal `Ctrl+F11` chord moving focus from the tree to the selected
    terminal;
-8. moving, maximizing, and restoring the custom-frame window on another
+9. moving, maximizing, and restoring the custom-frame window on another
    monitor while recording both DPIs.
 
 The mixed-DPI step is marked unproven when both observed displays report the
@@ -66,11 +67,11 @@ Use a new absent or empty output directory for every run:
 
 ```powershell
 artifacts/build/manual-acceptance/recorder/NmTputty.ManualAcceptance.exe `
-  --package artifacts/packages/0.1.0-script-files-final/nmtputty-portable-win-x64 `
+  --package dist/nmtputty-portable-win-x64 `
   --putty "C:\Program Files\PuTTY\putty.exe" `
   --fixture artifacts/build/manual-acceptance/fixture/NmTputty.NativeAcceptanceFixture.exe `
   --output artifacts/manual-acceptance/physical-input-YYYYMMDD-HHMMSS `
-  --expected-sha256 01238B553DDD54BEDC11054695C221F2093EDCA046F9046D30AEA7878085B6EB `
+  --expected-sha256 02AAAA1D758128B6AC6578224A1B1A9598DE99B237F76F54A78A3B7A5510395A `
   --operator-note "desktop owner"
 ```
 
@@ -93,21 +94,11 @@ A release claim requires:
 Installer lifecycle and release signing remain separate VM/authority checks and
 are not handled by this recorder.
 
-## Prepared current state
+## Current state
 
-The ready-to-run framework-dependent recorder and fixture are staged beneath
-`artifacts/build/manual-acceptance-ready`. The current recorder DLL is
-SHA-256
-`F834F973291FED41325D8B29F8BD6D577C7769118856491299A659E5A626851A`;
-the fixture DLL is
-`91FC54E8EC6A7C8889FC086ABC6267E0CCBECD4997DDEA6884331B87B49268CC`.
-
-The headless preflight at
-`artifacts/manual-acceptance/preflight-20260726-180334` validated and staged the
-exact `0.1.0-script-files-final` package, accepted cancellation before launch,
-wrote its summary, and reported `cleanupPassed=true` with no new NMT or PuTTY
-PID. Local full-solution build, formatting, 28 Core scenario groups, all 30
-named checks, every Windows adapter check, the recorder self-test, passive-API
-scan, and the Docker build/runtime gate pass. The container image is
-`nmtputty:manual-acceptance-recorder`,
-`sha256:1c8ce97337d2676f8cc625f7fb7de80e70f7363c074211120917a0a79f536030`.
+The recorder is built on demand with the commands above. Its current source
+includes the physical main-window edge/corner resize step, and its verifier
+self-test passes. The previous staged recorder and preflight outputs were
+removed during the 2026-08-08 generated-artifact cleanup and do not apply to
+the current resize-corrected package. Run a new attended session against the
+portable hash shown above before claiming physical-input acceptance.

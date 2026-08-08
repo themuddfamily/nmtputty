@@ -114,6 +114,8 @@
                     <ComboBox x:Name="ProtocolCombo"
                               AutomationProperties.AutomationId="ProfileProtocolComboBox"
                               AutomationProperties.Name="Protocol"
+                              DisplayMemberPath="DisplayName"
+                              TextSearch.TextPath="DisplayName"
                               SelectionChanged="Field_Changed" />
                     <TextBox x:Name="PortText"
                              Grid.Column="2"

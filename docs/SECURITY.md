@@ -159,6 +159,15 @@ into a temporary cleared character array and then a disposable
 previews render only non-secret options and target names; callers dispose the
 lease after vault/send completion.
 
+When a user deletes profiles and requests credential removal, schema 9 persists
+only their GUIDs in a bounded cleanup queue in the same transaction as the tree
+removal. Credential Manager deletion then runs independently per ID. Completed
+IDs are removed atomically; failures remain retryable after restart. Neither
+credential contents nor usernames are written to the queue. Load, merge, save,
+and cleanup retry all reconcile the queue against live profile IDs before any
+deletion, so re-importing a stable profile ID cannot delete that profile's new
+credential.
+
 ## Terminal automation
 
 Automation targets a terminal only after all of the following are revalidated:
@@ -285,6 +294,13 @@ allowlisted non-secret PuTTY/KiTTY endpoint values, maps them through a bounded
 Core service, and skips malformed, duplicate, or excess entries. Password and
 other credential-named registry values are never read; imported identity is
 scoped by backend so same-named sources cannot overwrite one another.
+
+Owned PuTTY/KiTTY startup clones the selected saved session (or Default
+Settings) into a uniquely named, marked temporary registry key. It copies the
+bounded session values, writes `WarnOnClose=0` only to the clone, and launches
+with that clone through a structured `-load` argument. Discovery deletes it;
+the next launch removes marked stale clones after a hard crash. Cleanup refuses
+to delete an unmarked key, and the user's real saved session is never changed.
 
 ## Diagnostics and recovery
 

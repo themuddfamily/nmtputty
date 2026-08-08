@@ -1,4 +1,5 @@
 using NmTputty.Core.Models;
+using NmTputty.Core.Sessions;
 using NmTputty.Core.Sources;
 
 namespace NmTputty.Core.Services;
@@ -11,13 +12,18 @@ namespace NmTputty.Core.Services;
 public sealed class WorkspaceTreeCommitService
 {
     private readonly IWorkspaceStore _store;
+    private readonly WorkspaceTransactionGate _transactions;
     private readonly ConnectionTreeOperations _treeOperations = new();
+    private readonly SessionTreeManualOrderOperations _manualOrder = new();
     private readonly ConnectionSourceRefreshService _connectionSourceRefresh =
         new();
 
-    public WorkspaceTreeCommitService(IWorkspaceStore store)
+    public WorkspaceTreeCommitService(
+        IWorkspaceStore store,
+        WorkspaceTransactionGate? transactions = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _transactions = transactions ?? new WorkspaceTransactionGate();
     }
 
     public async Task CommitAsync(
@@ -28,6 +34,9 @@ public sealed class WorkspaceTreeCommitService
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(replacement);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
         ValidateUniqueTreeIds(
@@ -122,6 +131,9 @@ public sealed class WorkspaceTreeCommitService
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(profiles);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
         var addedFolders = folders
@@ -179,15 +191,29 @@ public sealed class WorkspaceTreeCommitService
         IEnumerable<Guid> folderIds,
         IEnumerable<Guid> profileIds,
         ShellPreferences? preparedShellPreferences = null,
+        IEnumerable<Guid>? pendingCredentialDeletionProfileIds = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(folderIds);
         ArgumentNullException.ThrowIfNull(profileIds);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
         var foldersToRemove = folderIds.ToHashSet();
         var profilesToRemove = profileIds.ToHashSet();
+        var credentialsToDelete =
+            pendingCredentialDeletionProfileIds?.ToHashSet() ?? [];
+        if (credentialsToDelete.Any(profileId =>
+                profileId == Guid.Empty ||
+                !profilesToRemove.Contains(profileId)))
+        {
+            throw new ArgumentException(
+                "Credential cleanup IDs must name profiles in this removal.",
+                nameof(pendingCredentialDeletionProfileIds));
+        }
         if (foldersToRemove.Count == 0 && profilesToRemove.Count == 0)
         {
             throw new ArgumentException(
@@ -211,8 +237,15 @@ public sealed class WorkspaceTreeCommitService
         var previousFolders = target.Folders;
         var previousProfiles = target.Profiles;
         var previousShellPreferences = target.ShellPreferences;
+        var previousPendingCredentialDeletions =
+            target.PendingCredentialDeletionProfileIds;
         target.Folders = remainingFolders;
         target.Profiles = remainingProfiles;
+        target.PendingCredentialDeletionProfileIds = target
+            .PendingCredentialDeletionProfileIds
+            .Concat(credentialsToDelete)
+            .Distinct()
+            .ToList();
 
         try
         {
@@ -231,6 +264,8 @@ public sealed class WorkspaceTreeCommitService
             target.Folders = previousFolders;
             target.Profiles = previousProfiles;
             target.ShellPreferences = previousShellPreferences;
+            target.PendingCredentialDeletionProfileIds =
+                previousPendingCredentialDeletions;
             throw;
         }
     }
@@ -243,6 +278,9 @@ public sealed class WorkspaceTreeCommitService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var folder = target.Folders.SingleOrDefault(item => item.Id == folderId)
             ?? throw new InvalidOperationException(
@@ -282,6 +320,9 @@ public sealed class WorkspaceTreeCommitService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var profile = target.Profiles.SingleOrDefault(
                 item => item.Id == profileId)
@@ -315,6 +356,90 @@ public sealed class WorkspaceTreeCommitService
         }
     }
 
+    public async Task ReorderTreeItemAsync(
+        WorkspaceDocument target,
+        Guid itemId,
+        Guid? destinationFolderId,
+        Guid? relativeItemId,
+        bool insertAfter,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var movedFolder = target.Folders.SingleOrDefault(folder =>
+            folder.Id == itemId);
+        var movedProfile = target.Profiles.SingleOrDefault(profile =>
+            profile.Id == itemId);
+        if ((movedFolder is null) == (movedProfile is null))
+        {
+            throw new InvalidOperationException(
+                "The tree item does not exist or has an ambiguous ID.");
+        }
+
+        var previousFolders = target.Folders.ToArray();
+        var previousProfiles = target.Profiles.ToArray();
+        var previousParentId = movedFolder?.ParentId;
+        var previousFolderId = movedProfile?.FolderId;
+        var previousShellPreferences = target.ShellPreferences;
+        try
+        {
+            var manualOrder = target.ShellPreferences.TreeSort ==
+                    SessionTreeSortPreference.Manual &&
+                target.ShellPreferences.ManualTreeItemOrder.Count > 0
+                ? target.ShellPreferences.ManualTreeItemOrder
+                : _manualOrder.CaptureDisplayedOrder(
+                    target.Folders,
+                    target.Profiles,
+                    target.ShellPreferences.TreeSort,
+                    target.ShellPreferences.SortFoldersFirst);
+            manualOrder = _manualOrder.MoveTreeItem(
+                target.Folders,
+                target.Profiles,
+                manualOrder,
+                itemId,
+                destinationFolderId,
+                relativeItemId,
+                insertAfter);
+
+            var preferences = preparedShellPreferences ??
+                target.ShellPreferences;
+            target.ShellPreferences = ShellPreferencesNormalizer.Normalize(
+                preferences with
+                {
+                    TreeSort = SessionTreeSortPreference.Manual,
+                    SortFoldersFirst = false,
+                    ManualTreeItemOrder = manualOrder,
+                });
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            target.Folders.Clear();
+            target.Folders.AddRange(previousFolders);
+            target.Profiles.Clear();
+            target.Profiles.AddRange(previousProfiles);
+            if (movedFolder is not null)
+            {
+                movedFolder.ParentId = previousParentId;
+            }
+
+            if (movedProfile is not null)
+            {
+                movedProfile.FolderId = previousFolderId;
+            }
+
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
     public async Task UpdateProfileAsync(
         WorkspaceDocument target,
         Guid profileId,
@@ -324,6 +449,9 @@ public sealed class WorkspaceTreeCommitService
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(configuration);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var profile = target.Profiles.SingleOrDefault(
                 item => item.Id == profileId)
@@ -362,6 +490,9 @@ public sealed class WorkspaceTreeCommitService
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(name);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var folder = target.Folders.SingleOrDefault(item => item.Id == folderId)
             ?? throw new InvalidOperationException(
@@ -435,6 +566,9 @@ public sealed class WorkspaceTreeCommitService
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(importedProfiles);
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var folderCollection = target.Folders;
         var profileCollection = target.Profiles;

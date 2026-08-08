@@ -3,11 +3,13 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <PublishSingleFile>true</PublishSingleFile>
     <RootNamespace>NmTputty.App</RootNamespace>
     <AssemblyName>nmtputty</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\nmtputty.ico</ApplicationIcon>
-    <Version>0.1.0</Version>
+    <Version>0.1.15</Version>
     <Product>NMT PuTTY</Product>
     <AssemblyTitle>NMT PuTTY</AssemblyTitle>
     <Description>A modern, customizable multi-tabbed PuTTY session manager.</Description>
@@ -22,6 +24,9 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NmTputty.Core\NmTputty.Core.csproj" />
+    <PackageReference Include="Microsoft.NET.ILLink.Tasks"
+                      Version="8.0.29"
+                      PrivateAssets="all" />
     <PackageReference Include="Velopack" Version="1.2.0" />
   </ItemGroup>
   <ItemGroup>

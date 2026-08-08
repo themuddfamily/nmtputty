@@ -9,6 +9,8 @@ namespace NmTputty.App;
 
 public partial class App : Application
 {
+    private WorkspaceInstanceCoordinator? _instanceCoordinator;
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -36,6 +38,17 @@ public partial class App : Application
                 File.Exists(Path.Combine(
                     AppContext.BaseDirectory,
                     WorkspaceLocationPolicy.PortableMarkerFileName)));
+            var instanceCoordinator =
+                new WorkspaceInstanceCoordinator(location.FilePath);
+            if (!instanceCoordinator.TryAcquire())
+            {
+                instanceCoordinator.SignalPrimary();
+                instanceCoordinator.Dispose();
+                Shutdown(0);
+                return;
+            }
+
+            _instanceCoordinator = instanceCoordinator;
             var store = new JsonWorkspaceStore(location.FilePath);
             var document = await LoadWorkspaceWithRecoveryAsync(store);
             if (document is null)
@@ -50,6 +63,9 @@ public partial class App : Application
                 location.IsPortable);
             MainWindow = window;
             window.Show();
+            instanceCoordinator.StartActivationListener(
+                Dispatcher,
+                () => ActivateExistingWindow(window));
         }
         catch (Exception exception)
         {
@@ -60,6 +76,29 @@ public partial class App : Application
                 MessageBoxImage.Error);
             Shutdown(1);
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _instanceCoordinator?.Dispose();
+        _instanceCoordinator = null;
+        base.OnExit(e);
+    }
+
+    private static void ActivateExistingWindow(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        if (!window.IsVisible)
+        {
+            window.Show();
+        }
+
+        _ = window.Activate();
+        _ = window.Focus();
     }
 
     private static async Task<WorkspaceDocument?> LoadWorkspaceWithRecoveryAsync(

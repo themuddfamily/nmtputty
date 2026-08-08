@@ -4,8 +4,8 @@
 .github
 .vs
 artifacts
+dist
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
-

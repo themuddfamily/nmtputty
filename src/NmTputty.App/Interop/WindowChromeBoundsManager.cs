@@ -11,15 +11,13 @@ public static class WindowChromeBoundsManager
     private const int GwlExStyle = -20;
     private const long WsBorder = 0x00800000L;
     private const long WsDlgFrame = 0x00400000L;
-    private const long WsThickFrame = 0x00040000L;
     private const long WsExDlgModalFrame = 0x00000001L;
     private const long WsExWindowEdge = 0x00000100L;
     private const long WsExClientEdge = 0x00000200L;
     private const long WsExStaticEdge = 0x00020000L;
-    private const long NativeFrameStyles =
+    private const long NativePaintedFrameStyles =
         WsBorder |
-        WsDlgFrame |
-        WsThickFrame;
+        WsDlgFrame;
     private const long NativeExtendedFrameStyles =
         WsExDlgModalFrame |
         WsExWindowEdge |
@@ -155,9 +153,10 @@ public static class WindowChromeBoundsManager
 
     private static void HideSystemBorder(IntPtr windowHandle)
     {
-        // WindowChrome supplies our six-pixel resize hit targets itself.
-        // Remove every standard and dialog edge flag so neither WPF nor
-        // Windows can contribute a pale activation, resize, or modal rim.
+        // WindowChrome supplies our six-pixel resize hit targets, while
+        // Windows still requires WS_THICKFRAME to enter its native sizing
+        // loop. Remove only painted frame flags so invisible edge dragging
+        // remains functional.
         RemoveNativeFrameEdges(windowHandle);
 
         // Disable any remaining DWM non-client rendering as a second line of
@@ -200,7 +199,7 @@ public static class WindowChromeBoundsManager
             windowHandle,
             GwlExStyle);
         var borderlessStyle = new IntPtr(
-            style.ToInt64() & ~NativeFrameStyles);
+            style.ToInt64() & ~NativePaintedFrameStyles);
         var borderlessExtendedStyle = new IntPtr(
             extendedStyle.ToInt64() &
             ~NativeExtendedFrameStyles);
@@ -244,7 +243,7 @@ public static class WindowChromeBoundsManager
         {
             SuppressFrameStyle(
                 lParam,
-                NativeFrameStyles);
+                NativePaintedFrameStyles);
             return IntPtr.Zero;
         }
 

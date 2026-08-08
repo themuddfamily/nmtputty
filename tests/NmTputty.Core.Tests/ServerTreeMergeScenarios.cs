@@ -23,6 +23,9 @@ internal static class ServerTreeMergeScenarios
         ("Server tree merge keeps existing collisions", MergeKeepsExisting),
         ("Server tree merge replaces matching IDs", MergeReplacesExisting),
         ("Server tree merge remaps imported collisions", MergeRemapsCollisions),
+        ("Server tree replacement preserves imported manual order", ReplacePreservesImportedOrder),
+        ("Server tree merge appends imported manual order", MergeAppendsImportedOrder),
+        ("Server tree merge removes live IDs from credential cleanup", MergeReconcilesCredentialCleanup),
         ("Server tree merge rejects workspace bounds overflow", MergeRejectsWorkspaceBoundsOverflow),
     ];
 
@@ -32,6 +35,74 @@ internal static class ServerTreeMergeScenarios
         {
             test();
         }
+    }
+
+    private static void ReplacePreservesImportedOrder()
+    {
+        var current = new WorkspaceDocument();
+        AddProfile(current, Id(90));
+        var imported = new WorkspaceDocument();
+        AddProfile(imported, ExistingProfile, name: "Alpha");
+        AddProfile(imported, ImportedProfile, name: "Zulu");
+        imported.ShellPreferences = new ShellPreferences
+        {
+            TreeSort = SessionTreeSortPreference.Manual,
+            SortFoldersFirst = false,
+            ManualTreeItemOrder = [ImportedProfile, ExistingProfile],
+        };
+
+        var result = new ServerTreeMergeService().Merge(
+            current,
+            imported,
+            ServerTreeImportMode.Replace);
+
+        Equal(
+            SessionTreeSortPreference.Manual,
+            result.Workspace.ShellPreferences.TreeSort);
+        SequenceEqual(
+            [ImportedProfile, ExistingProfile],
+            result.Workspace.ShellPreferences.ManualTreeItemOrder);
+    }
+
+    private static void MergeAppendsImportedOrder()
+    {
+        var current = new WorkspaceDocument();
+        AddProfile(current, ExistingProfile);
+        var imported = new WorkspaceDocument();
+        AddProfile(imported, ImportedProfile);
+        AddProfile(imported, RemappedProfile);
+        imported.ShellPreferences = new ShellPreferences
+        {
+            TreeSort = SessionTreeSortPreference.Manual,
+            SortFoldersFirst = false,
+            ManualTreeItemOrder = [RemappedProfile, ImportedProfile],
+        };
+
+        var result = new ServerTreeMergeService().Merge(
+            current,
+            imported,
+            ServerTreeImportMode.MergeKeepExisting);
+
+        SequenceEqual(
+            [ExistingProfile, RemappedProfile, ImportedProfile],
+            result.Workspace.ShellPreferences.ManualTreeItemOrder);
+    }
+
+    private static void MergeReconcilesCredentialCleanup()
+    {
+        var current = new WorkspaceDocument
+        {
+            PendingCredentialDeletionProfileIds = [ImportedProfile],
+        };
+        var imported = new WorkspaceDocument();
+        AddProfile(imported, ImportedProfile);
+
+        var result = new ServerTreeMergeService().Merge(
+            current,
+            imported,
+            ServerTreeImportMode.MergeKeepExisting);
+
+        Equal(0, result.Workspace.PendingCredentialDeletionProfileIds.Count);
     }
 
     private static void ReplaceReportsOrphans()

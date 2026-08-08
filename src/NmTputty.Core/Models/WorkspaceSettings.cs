@@ -40,7 +40,7 @@ public sealed class WorkspaceSettings
 
     public bool ShowServerTree { get; set; } = true;
 
-    public double ServerTreeWidth { get; set; } = 280;
+    public double ServerTreeWidth { get; set; } = 320;
 
     public Dictionary<HotkeyAction, string> Hotkeys { get; set; } = HotkeyDefaults.Create();
 

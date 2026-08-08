@@ -28,7 +28,7 @@ public interface ITerminalHost : IDisposable
 
     TerminalExitKind? LastExitKind { get; }
 
-    void FocusTerminal();
+    bool FocusTerminal();
 
     void SetTerminalVisible(bool visible);
 

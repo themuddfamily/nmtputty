@@ -21,8 +21,11 @@ internal static class WorkspaceTreeCommitScenarios
         ("Workspace tree removal failure restores exact collections", RemovalFailureRestoresCollections),
         ("Workspace tree moves persist without replacing objects", MovesPreserveObjectIdentity),
         ("Workspace tree move failure restores exact parents", MoveFailureRestoresParents),
+        ("Workspace tree manual reorder captures visible order", ManualReorderCapturesVisibleOrder),
+        ("Workspace tree manual reorder failure restores exact order", ManualReorderFailureRestoresExactOrder),
         ("Workspace tree edits preserve live object identity", EditsPreserveObjectIdentity),
         ("Workspace tree edit failure restores exact values", EditFailureRestoresValues),
+        ("Workspace transactions serialize mutation through rollback", TransactionsSerializeMutationThroughRollback),
     ];
 
     public static void RunAll()
@@ -522,13 +525,17 @@ internal static class WorkspaceTreeCommitScenarios
         {
             Folders = [keptFolder, removedFolder],
             Profiles = [keptProfile, removedProfile],
+            PendingCredentialDeletionProfileIds = [Guid.NewGuid()],
         };
+        var existingPendingCredential =
+            target.PendingCredentialDeletionProfileIds.Single();
 
         new WorkspaceTreeCommitService(new RecordingWorkspaceStore())
             .RemoveAsync(
                 target,
                 [removedFolder.Id],
-                [removedProfile.Id])
+                [removedProfile.Id],
+                pendingCredentialDeletionProfileIds: [removedProfile.Id])
             .GetAwaiter()
             .GetResult();
 
@@ -536,7 +543,9 @@ internal static class WorkspaceTreeCommitScenarios
             target.Folders.Count == 1 &&
             target.Profiles.Count == 1 &&
             ReferenceEquals(target.Folders[0], keptFolder) &&
-            ReferenceEquals(target.Profiles[0], keptProfile),
+            ReferenceEquals(target.Profiles[0], keptProfile) &&
+            target.PendingCredentialDeletionProfileIds.SequenceEqual(
+                [existingPendingCredential, removedProfile.Id]),
             "Tree removal replaced an object that should have remained.");
     }
 
@@ -552,11 +561,13 @@ internal static class WorkspaceTreeCommitScenarios
         var folders = new List<ConnectionFolder> { folder };
         var profiles = new List<ConnectionProfile> { profile };
         var preferences = new ShellPreferences { ShowStartPage = false };
+        var pendingCredentialDeletions = new List<Guid> { Guid.NewGuid() };
         var target = new WorkspaceDocument
         {
             Folders = folders,
             Profiles = profiles,
             ShellPreferences = preferences,
+            PendingCredentialDeletionProfileIds = pendingCredentialDeletions,
         };
 
         True(Throws<IOException>(() =>
@@ -567,7 +578,8 @@ internal static class WorkspaceTreeCommitScenarios
                     target,
                     [folder.Id],
                     [profile.Id],
-                    new ShellPreferences { ShowStartPage = true })
+                    new ShellPreferences { ShowStartPage = true },
+                    [profile.Id])
                 .GetAwaiter()
                 .GetResult()),
             "A failed removal did not surface its save error.");
@@ -575,7 +587,10 @@ internal static class WorkspaceTreeCommitScenarios
         True(
             ReferenceEquals(target.Folders, folders) &&
             ReferenceEquals(target.Profiles, profiles) &&
-            ReferenceEquals(target.ShellPreferences, preferences),
+            ReferenceEquals(target.ShellPreferences, preferences) &&
+            ReferenceEquals(
+                target.PendingCredentialDeletionProfileIds,
+                pendingCredentialDeletions),
             "A failed removal did not restore exact workspace collections.");
     }
 
@@ -661,6 +676,166 @@ internal static class WorkspaceTreeCommitScenarios
             profile.FolderId == originalParent.Id &&
             ReferenceEquals(target.ShellPreferences, preferences),
             "A failed tree move did not restore its exact parents and preferences.");
+    }
+
+    private static void ManualReorderCapturesVisibleOrder()
+    {
+        var sourceFolder = new ConnectionFolder { Name = "Source" };
+        var destinationFolder = new ConnectionFolder { Name = "Destination" };
+        var charlie = new ConnectionProfile
+        {
+            Name = "Charlie",
+            FolderId = sourceFolder.Id,
+        };
+        var alpha = new ConnectionProfile
+        {
+            Name = "Alpha",
+            FolderId = sourceFolder.Id,
+        };
+        var bravo = new ConnectionProfile
+        {
+            Name = "Bravo",
+            FolderId = sourceFolder.Id,
+        };
+        var destination = new ConnectionProfile
+        {
+            Name = "Destination session",
+            FolderId = destinationFolder.Id,
+        };
+        var store = new RecordingWorkspaceStore();
+        var target = new WorkspaceDocument
+        {
+            Folders = [sourceFolder, destinationFolder],
+            Profiles = [charlie, destination, alpha, bravo],
+            ShellPreferences = new ShellPreferences
+            {
+                TreeSort = SessionTreeSortPreference.NameAscending,
+                SortFoldersFirst = true,
+            },
+        };
+        var service = new WorkspaceTreeCommitService(store);
+
+        service.ReorderTreeItemAsync(
+                target,
+                charlie.Id,
+                sourceFolder.Id,
+                bravo.Id,
+                insertAfter: false)
+            .GetAwaiter()
+            .GetResult();
+
+        True(
+            target.ShellPreferences.ManualTreeItemOrder
+                .Where(id => target.Profiles.Any(profile =>
+                    profile.Id == id &&
+                    profile.FolderId == sourceFolder.Id))
+                .SequenceEqual([alpha.Id, charlie.Id, bravo.Id]),
+            "The reordered source folder did not preserve its visible order.");
+        True(
+            target.ShellPreferences.TreeSort ==
+                SessionTreeSortPreference.Manual &&
+            !target.ShellPreferences.SortFoldersFirst &&
+            store.SaveCount == 1,
+            "A manual reorder did not persist or select Manual sorting.");
+
+        service.ReorderTreeItemAsync(
+                target,
+                alpha.Id,
+                destinationFolder.Id,
+                destination.Id,
+                insertAfter: true)
+            .GetAwaiter()
+            .GetResult();
+        True(
+            target.ShellPreferences.ManualTreeItemOrder
+                .Where(id => target.Profiles.Any(profile =>
+                    profile.Id == id &&
+                    profile.FolderId == destinationFolder.Id))
+                .SequenceEqual([destination.Id, alpha.Id]),
+            "A cross-folder reorder did not insert beside its target.");
+
+        service.ReorderTreeItemAsync(
+                target,
+                sourceFolder.Id,
+                null,
+                destinationFolder.Id,
+                insertAfter: false)
+            .GetAwaiter()
+            .GetResult();
+        True(
+            target.ShellPreferences.ManualTreeItemOrder
+                .Where(id => target.Folders.Any(folder =>
+                    folder.Id == id && folder.ParentId is null))
+                .SequenceEqual([sourceFolder.Id, destinationFolder.Id]),
+            "A folder reorder did not persist before its sibling.");
+
+        service.ReorderTreeItemAsync(
+                target,
+                destination.Id,
+                null,
+                destinationFolder.Id,
+                insertAfter: false)
+            .GetAwaiter()
+            .GetResult();
+        var rootIds = target.Folders
+            .Where(folder => folder.ParentId is null)
+            .Select(folder => folder.Id)
+            .Concat(target.Profiles
+                .Where(profile => profile.FolderId is null)
+                .Select(profile => profile.Id))
+            .ToHashSet();
+        True(
+            target.ShellPreferences.ManualTreeItemOrder
+                .Where(rootIds.Contains)
+                .SequenceEqual(
+                    [sourceFolder.Id, destination.Id, destinationFolder.Id]),
+            "Manual order did not preserve mixed folder/profile siblings.");
+    }
+
+    private static void ManualReorderFailureRestoresExactOrder()
+    {
+        var folder = new ConnectionFolder { Name = "Folder" };
+        var first = new ConnectionProfile
+        {
+            Name = "Zulu",
+            FolderId = folder.Id,
+        };
+        var second = new ConnectionProfile
+        {
+            Name = "Alpha",
+            FolderId = folder.Id,
+        };
+        var preferences = new ShellPreferences
+        {
+            TreeSort = SessionTreeSortPreference.NameAscending,
+        };
+        var target = new WorkspaceDocument
+        {
+            Folders = [folder],
+            Profiles = [first, second],
+            ShellPreferences = preferences,
+        };
+
+        True(Throws<IOException>(() =>
+            new WorkspaceTreeCommitService(
+                    new RecordingWorkspaceStore(
+                        new IOException("Injected reorder failure.")))
+                .ReorderTreeItemAsync(
+                    target,
+                    first.Id,
+                    folder.Id,
+                    second.Id,
+                    insertAfter: false)
+                .GetAwaiter()
+                .GetResult()),
+            "A failed manual reorder did not surface its save error.");
+        True(
+            target.Profiles.Count == 2 &&
+            ReferenceEquals(target.Profiles[0], first) &&
+            ReferenceEquals(target.Profiles[1], second) &&
+            first.FolderId == folder.Id &&
+            ReferenceEquals(target.ShellPreferences, preferences),
+            "A failed manual reorder did not restore exact order and state.");
     }
 
     private static void EditsPreserveObjectIdentity()
@@ -749,6 +924,40 @@ internal static class WorkspaceTreeCommitScenarios
             "A failed tree edit did not restore exact values and preferences.");
     }
 
+    private static void TransactionsSerializeMutationThroughRollback()
+    {
+        var target = new WorkspaceDocument();
+        var firstFolder = new ConnectionFolder { Name = "First" };
+        var secondFolder = new ConnectionFolder { Name = "Second" };
+        var store = new BlockingFailFirstWorkspaceStore();
+        var transactions = new WorkspaceTransactionGate();
+        var service = new WorkspaceTreeCommitService(store, transactions);
+
+        var firstSave = service.AppendAsync(target, [firstFolder], []);
+        store.FirstSaveStarted.GetAwaiter().GetResult();
+        var secondSave = service.AppendAsync(target, [secondFolder], []);
+
+        True(
+            !secondSave.IsCompleted &&
+            target.Folders.Count == 1 &&
+            target.Folders[0].Id == firstFolder.Id,
+            "A second transaction mutated the live workspace while the " +
+            "first save still owned rollback.");
+
+        store.ReleaseFirstSave();
+        True(
+            Throws<IOException>(() => firstSave.GetAwaiter().GetResult()),
+            "The injected first-save failure was not surfaced.");
+        secondSave.GetAwaiter().GetResult();
+
+        True(
+            target.Folders.Count == 1 &&
+            target.Folders[0].Id == secondFolder.Id &&
+            store.SaveCount == 2,
+            "The first transaction rolled back a newer mutation or the " +
+            "queued transaction was not persisted.");
+    }
+
     private static bool Throws<TException>(Action action)
         where TException : Exception
     {
@@ -802,6 +1011,50 @@ internal static class WorkspaceTreeCommitScenarios
             return failure is null
                 ? Task.CompletedTask
                 : Task.FromException(failure);
+        }
+    }
+
+    private sealed class BlockingFailFirstWorkspaceStore : IWorkspaceStore
+    {
+        private readonly TaskCompletionSource<bool> _firstSaveStarted = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _releaseFirstSave = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _saveCount;
+
+        public string FilePath => "blocking-workspace.json";
+
+        public int SaveCount => Volatile.Read(ref _saveCount);
+
+        public Task FirstSaveStarted => _firstSaveStarted.Task;
+
+        public Task<WorkspaceDocument> LoadAsync(
+            CancellationToken cancellationToken = default)
+        {
+            throw new NotSupportedException();
+        }
+
+        public async Task SaveAsync(
+            WorkspaceDocument document,
+            CancellationToken cancellationToken = default)
+        {
+            _ = document;
+            var saveNumber = Interlocked.Increment(ref _saveCount);
+            if (saveNumber != 1)
+            {
+                return;
+            }
+
+            _firstSaveStarted.TrySetResult(true);
+            await _releaseFirstSave.Task
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+            throw new IOException("Injected first-save failure.");
+        }
+
+        public void ReleaseFirstSave()
+        {
+            _releaseFirstSave.TrySetResult(true);
         }
     }
 }

@@ -27,7 +27,7 @@ public partial class ProfileEditorWindow : Window
             throw new ArgumentNullException(nameof(terminalBackends));
         InitializeComponent();
         Profile = source.Copy();
-        ProtocolCombo.ItemsSource = Enum.GetValues<ConnectionProtocol>();
+        ProtocolCombo.ItemsSource = ConnectionProtocolOption.All;
         FolderCombo.ItemsSource = new[] { new FolderOption(null, "(No folder)") }
             .Concat(
                 folders
@@ -40,7 +40,8 @@ public partial class ProfileEditorWindow : Window
         BackendPicker.BackendId = Profile.TerminalBackendId;
         PuttySessionText.Text = Profile.PuttySessionName;
         HostText.Text = Profile.Host;
-        ProtocolCombo.SelectedItem = Profile.Protocol;
+        ProtocolCombo.SelectedItem = ConnectionProtocolOption.For(
+            Profile.Protocol);
         PortText.Text = Profile.Port?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         UsernameText.Text = Profile.Username;
         ArgumentsText.Text = Profile.ExtraArguments;
@@ -108,8 +109,9 @@ public partial class ProfileEditorWindow : Window
         Profile.FolderId = (FolderCombo.SelectedItem as FolderOption)?.Id;
         Profile.PuttySessionName = PuttySessionText.Text.Trim();
         Profile.Host = HostText.Text.Trim();
-        Profile.Protocol = ProtocolCombo.SelectedItem is ConnectionProtocol protocol
-            ? protocol
+        Profile.Protocol = ProtocolCombo.SelectedItem is
+                ConnectionProtocolOption protocol
+            ? protocol.Value
             : ConnectionProtocol.Ssh;
         Profile.Port = port;
         Profile.Username = UsernameText.Text.Trim();
@@ -171,7 +173,8 @@ public partial class ProfileEditorWindow : Window
 
     private void UpdatePreview()
     {
-        if (!IsInitialized || ProtocolCombo.SelectedItem is not ConnectionProtocol protocol)
+        if (!IsInitialized ||
+            ProtocolCombo.SelectedItem is not ConnectionProtocolOption protocol)
         {
             return;
         }
@@ -181,7 +184,7 @@ public partial class ProfileEditorWindow : Window
             Name = NameText.Text,
             PuttySessionName = PuttySessionText.Text,
             Host = HostText.Text,
-            Protocol = protocol,
+            Protocol = protocol.Value,
             Port = int.TryParse(PortText.Text, out var port) ? port : null,
             Username = UsernameText.Text,
             ExtraArguments = ArgumentsText.Text

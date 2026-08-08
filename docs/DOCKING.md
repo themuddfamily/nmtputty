@@ -43,7 +43,7 @@ leaf.
 
 ## Persistence and migration
 
-The current workspace schema 6 stores:
+The current workspace schema 9 stores:
 
 - `openSessions`, including each tab's stable ID, profile ID, title, and
   Send Script target choice
@@ -54,8 +54,11 @@ The current workspace schema 6 stores:
 Schema 2 introduced stable open-session identity and the split tree, schema 3
 introduced the independent shell-preference aggregate, and schema 4 introduced
 the active-session reference. Schema 5 added each tab's
-`includeInBroadcast` value, and schema 6 added optional profile
-connection-source provenance. Schema 1–5 workspaces are migrated in memory;
+`includeInBroadcast` value, schema 6 added optional profile connection-source
+provenance, and schema 7 added stable-ID manual tree order. Schema 8 raises the
+sidebar default from 280 to 320 pixels while retaining non-default saved
+widths. Schema 9 adds the independent pending-credential-deletion ID queue.
+Schema 1–8 workspaces are migrated in memory;
 legacy tabs safely default to an included Send Script target and legacy
 profiles retain no invented source identity.
 Repeated profile IDs become distinct open-session records, preserving duplicate
@@ -96,7 +99,8 @@ failed save restores the previous ratio or pane-weight set.
 ## Verification
 
 Core tests cover schema 1/2/3 migration through schema 4, schema-4 migration
-into schema 5, schema-5 migration into schema 6, active-session repair,
+into schema 5, schema-5/6 migration into schema 7, schema-7 sidebar-default
+migration into schema 8, schema-8 defaulting into schema 9, active-session repair,
 malformed-layout repair, removal, edge docking, nearest-edge selection, nested
 pane hit-testing, invalid drops, and single-pane fallback. The Windows adapter
 suite also proves progressive restore cannot replace the persisted tree.
