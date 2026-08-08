@@ -18,10 +18,10 @@
     <Window.Resources>
         <HierarchicalDataTemplate DataType="{x:Type viewModels:TreeItemViewModel}"
                                   ItemsSource="{Binding Children}">
-            <Grid Margin="1,3">
+            <Grid ToolTip="{Binding Detail}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="23" />
-                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="20" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <CheckBox VerticalAlignment="Center"
@@ -34,15 +34,28 @@
                 <TextBlock Grid.Column="1"
                            VerticalAlignment="Center"
                            FontFamily="Segoe MDL2 Assets"
-                           FontSize="15"
+                           FontSize="13"
                            Foreground="{DynamicResource AccentBrush}"
                            Text="{Binding Glyph}" />
-                <StackPanel Grid.Column="2">
-                    <TextBlock FontWeight="SemiBold" Text="{Binding Name}" />
-                    <TextBlock FontSize="11"
+                <Grid Grid.Column="2" Margin="0,0,2,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Text="{Binding Name}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1"
+                               MaxWidth="90"
+                               Margin="7,0,0,0"
+                               VerticalAlignment="Center"
+                               FontSize="10"
                                Foreground="{DynamicResource MutedTextBrush}"
-                               Text="{Binding Detail}" />
-                </StackPanel>
+                               Text="{Binding Detail}"
+                               TextTrimming="CharacterEllipsis" />
+                </Grid>
             </Grid>
         </HierarchicalDataTemplate>
 
@@ -53,7 +66,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
-            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="Padding" Value="2,1" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
             <Setter Property="AutomationProperties.HelpText"
@@ -63,7 +76,7 @@
                     <ControlTemplate TargetType="{x:Type TreeViewItem}">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="18" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -72,8 +85,8 @@
                             </Grid.RowDefinitions>
 
                             <ToggleButton x:Name="Expander"
-                                          Width="18"
-                                          Height="24"
+                                          Width="16"
+                                          Height="22"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center"
                                           Background="Transparent"
@@ -119,7 +132,6 @@
 
                             <Border x:Name="HeaderSurface"
                                     Grid.Column="1"
-                                    Margin="0,1"
                                     Padding="{TemplateBinding Padding}"
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
@@ -181,6 +193,36 @@
                                         Property="BorderBrush"
                                         Value="{DynamicResource AccentHoverBrush}" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding DropIndicator}"
+                                         Value="Before">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderThickness"
+                                        Value="0,2,0,0" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DropIndicator}"
+                                         Value="After">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderThickness"
+                                        Value="0,0,0,2" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DropIndicator}"
+                                         Value="Inside">
+                                <Setter TargetName="HeaderSurface"
+                                        Property="Background"
+                                        Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderBrush"
+                                        Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="HeaderSurface"
+                                        Property="BorderThickness"
+                                        Value="2" />
+                            </DataTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.55" />
                             </Trigger>
@@ -208,7 +250,7 @@
                         <Border x:Name="TabBorder"
                                 MinWidth="145"
                                 MaxWidth="260"
-                                Padding="12,7,6,7"
+                                Padding="12,3,6,3"
                                 Background="{DynamicResource SurfaceAltBrush}"
                                 BorderBrush="{DynamicResource BorderBrush}"
                                 BorderThickness="0,0,1,0">
@@ -348,15 +390,14 @@
                           AutomationProperties.Name="Delete selected tree item"
                           Click="Delete_Click" />
                 <Separator />
-                <MenuItem x:Name="ConnectionSourcesMenu"
-                          Header="Import or _reload saved sessions"
-                          AutomationProperties.AutomationId="ConnectionSourcesMenu"
-                          AutomationProperties.Name="Import or reload saved sessions" />
-                <MenuItem Header="Import server _tree…" Click="ImportTree_Click" />
                 <MenuItem Header="E_xport server tree…" Click="ExportTree_Click" />
                 <Separator />
                 <MenuItem Header="E_xit" Click="Exit_Click" />
             </MenuItem>
+            <MenuItem x:Name="ImportMenu"
+                      Header="_Import"
+                      AutomationProperties.AutomationId="ImportMenu"
+                      AutomationProperties.Name="Import saved sessions or server trees" />
             <MenuItem Header="_View"
                       AutomationProperties.AutomationId="ViewMenu">
                 <MenuItem x:Name="ShowServerTreeMenu"
@@ -658,6 +699,8 @@
                               AutomationProperties.AutomationId="QuickProtocolComboBox"
                               AutomationProperties.Name="Quick connect protocol"
                               AutomationProperties.HelpText="Connection protocol for this unsaved connection."
+                              DisplayMemberPath="DisplayName"
+                              TextSearch.TextPath="DisplayName"
                               SelectionChanged="QuickProtocol_SelectionChanged" />
                     <TextBox x:Name="QuickHost"
                              Grid.Column="2"
@@ -785,7 +828,7 @@
 
         <Grid x:Name="WorkspaceGrid">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="ServerColumn" Width="280" MinWidth="190" />
+                <ColumnDefinition x:Name="ServerColumn" Width="320" MinWidth="190" />
                 <ColumnDefinition x:Name="ServerSplitterColumn" Width="5" />
                 <ColumnDefinition x:Name="TerminalColumn" Width="*" />
             </Grid.ColumnDefinitions>
@@ -833,12 +876,16 @@
                     <TreeView x:Name="ServerTree"
                               Margin="7,0,7,7"
                               AllowDrop="True"
+                              AutomationProperties.Name="Saved session tree"
+                              AutomationProperties.HelpText="Select, connect, move, or manually reorder saved folders and sessions. Drag above or below an item to reorder it."
                               ItemsSource="{Binding TreeRoots}"
                               SelectedItemChanged="ServerTree_SelectedItemChanged"
                               MouseDoubleClick="ServerTree_MouseDoubleClick"
                               PreviewMouseLeftButtonDown="ServerTree_PreviewMouseLeftButtonDown"
+                              PreviewMouseRightButtonDown="ServerTree_PreviewMouseRightButtonDown"
                               MouseMove="ServerTree_MouseMove"
                               DragOver="ServerTree_DragOver"
+                              DragLeave="ServerTree_DragLeave"
                               Drop="ServerTree_Drop">
                         <TreeView.ContextMenu>
                             <ContextMenu>
@@ -850,7 +897,12 @@
                                 <Separator />
                                 <MenuItem Header="Add server…" Click="AddServer_Click" />
                                 <MenuItem Header="Add folder…" Click="AddFolder_Click" />
-                                <MenuItem Header="Edit…" Click="Edit_Click" />
+                                <MenuItem x:Name="RenameFolderContextMenu"
+                                          Header="Rename folder…"
+                                          AutomationProperties.AutomationId="RenameFolderContextMenuItem"
+                                          AutomationProperties.Name="Rename selected folder"
+                                          Visibility="Collapsed"
+                                          Click="Edit_Click" />
                                 <MenuItem x:Name="MoveTreeItemContextMenu"
                                           Header="Move to folder…"
                                           AutomationProperties.Name="Move selected tree item to folder"
@@ -860,6 +912,15 @@
                                 <MenuItem Header="Copy" Click="CopyTreeItem_Click" />
                                 <MenuItem Header="Paste" Click="PasteTreeItem_Click" />
                                 <MenuItem Header="Delete" Click="Delete_Click" />
+                                <Separator x:Name="ServerPropertiesContextSeparator"
+                                           Visibility="Collapsed" />
+                                <MenuItem x:Name="ServerPropertiesContextMenu"
+                                          Header="Properties…"
+                                          AutomationProperties.AutomationId="ServerPropertiesContextMenuItem"
+                                          AutomationProperties.Name="Server properties"
+                                          AutomationProperties.HelpText="View or edit the selected saved server connection and automation settings."
+                                          Visibility="Collapsed"
+                                          Click="ServerProperties_Click" />
                             </ContextMenu>
                         </TreeView.ContextMenu>
                     </TreeView>
@@ -896,8 +957,10 @@
                                  ItemsSource="{Binding Sessions}"
                                  ItemContainerStyle="{StaticResource SessionTabItemStyle}"
                                  SelectionChanged="SessionStrip_SelectionChanged"
+                                 GotKeyboardFocus="SessionStrip_GotKeyboardFocus"
                                  PreviewMouseDown="SessionStrip_PreviewMouseDown"
                                  PreviewMouseLeftButtonDown="SessionStrip_PreviewMouseLeftButtonDown"
+                                 PreviewMouseLeftButtonUp="SessionStrip_PreviewMouseLeftButtonUp"
                                  MouseMove="SessionStrip_MouseMove"
                                  DragOver="SessionStrip_DragOver"
                                  Drop="SessionStrip_Drop"
@@ -951,16 +1014,13 @@
                                                 </Style>
                                             </Ellipse.Style>
                                         </Ellipse>
-                                        <StackPanel Grid.Column="1">
-                                            <TextBlock TextTrimming="CharacterEllipsis" Text="{Binding Title}" />
-                                            <TextBlock FontSize="10"
-                                                       Foreground="{DynamicResource MutedTextBrush}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Text="{Binding Status}" />
-                                        </StackPanel>
+                                        <TextBlock Grid.Column="1"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Text="{Binding Title}" />
                                         <Button Grid.Column="2"
-                                                Width="24"
-                                                Height="24"
+                                                Width="22"
+                                                Height="22"
                                                 MinHeight="0"
                                                 Margin="8,0,0,0"
                                                 Padding="0"
@@ -980,7 +1040,7 @@
                         </ListBox>
                     </ScrollViewer>
                     <StackPanel Grid.Column="1"
-                                Margin="8,4,8,4"
+                                Margin="8,2,8,2"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal">
@@ -994,7 +1054,8 @@
                                        Text="Sessions" />
                             <ComboBox x:Name="SessionNavigator"
                                       Width="236"
-                                      MinHeight="36"
+                                      Height="28"
+                                      MinHeight="0"
                                       AutomationProperties.Name="Open sessions"
                                       AutomationProperties.HelpText="Select an open terminal session directly."
                                       ItemsSource="{Binding Sessions}"
@@ -1052,14 +1113,10 @@
                                                     </Style>
                                                 </Ellipse.Style>
                                             </Ellipse>
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="{Binding Title}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="10"
-                                                           Foreground="{DynamicResource MutedTextBrush}"
-                                                           Text="{Binding Status}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
+                                            <TextBlock Grid.Column="1"
+                                                       VerticalAlignment="Center"
+                                                       Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis" />
                                         </Grid>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
@@ -1217,18 +1274,10 @@
                             <TextBlock Margin="0,7,0,18"
                                        Foreground="{DynamicResource MutedTextBrush}"
                                        Text="Double-click a server or use Quick connect." />
-                            <StackPanel HorizontalAlignment="Center">
-                                <Button Width="250"
-                                        HorizontalAlignment="Center"
-                                        Content="Add a server"
-                                        Click="AddServer_Click" />
-                                <Button Width="250"
-                                        Margin="0,8,0,0"
-                                        HorizontalAlignment="Center"
-                                        Content="Import or reload PuTTY sessions"
-                                        Tag="putty.registry"
-                                        Click="ImportPutty_Click" />
-                            </StackPanel>
+                            <Button Width="250"
+                                    HorizontalAlignment="Center"
+                                    Content="Add a server"
+                                    Click="AddServer_Click" />
                         </StackPanel>
                     </Grid>
                     <Border x:Name="DockPreview"

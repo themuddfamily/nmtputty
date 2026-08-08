@@ -4,6 +4,7 @@ using System.Text;
 using NmTputty.Core.Automation;
 using NmTputty.Core.Commands;
 using NmTputty.Core.Models;
+using NmTputty.Core.Security;
 using NmTputty.Core.Sources;
 using NmTputty.Core.Terminal;
 
@@ -23,6 +24,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
     public const int MaximumDockDepth = 64;
 
     private const int MaximumPaneWeights = 256;
+    private const double LegacyDefaultSidebarWidth = 280;
     private readonly SemaphoreSlim _saveLock = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -117,10 +119,17 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
         await _saveLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         var sourceSchemaVersion = document.SchemaVersion;
+        var sourcePendingCredentialDeletions =
+            document.PendingCredentialDeletionProfileIds;
         var committed = false;
         try
         {
             document.SchemaVersion = WorkspaceDocument.CurrentSchemaVersion;
+            document.PendingCredentialDeletionProfileIds =
+                CredentialCleanupQueuePolicy.Reconcile(
+                        document.PendingCredentialDeletionProfileIds,
+                        document.Profiles?.Select(profile => profile.Id))
+                    .ToList();
             ValidateBounds(document);
             var directory = Path.GetDirectoryName(FilePath)
                 ?? throw new InvalidOperationException("The workspace path has no parent directory.");
@@ -217,6 +226,8 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             if (!committed)
             {
                 document.SchemaVersion = sourceSchemaVersion;
+                document.PendingCredentialDeletionProfileIds =
+                    sourcePendingCredentialDeletions;
             }
 
             throw;
@@ -321,6 +332,10 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             document.Profiles,
             MaximumProfiles,
             "profiles");
+        EnsureCollectionCount(
+            document.PendingCredentialDeletionProfileIds,
+            MaximumProfiles,
+            "pending credential deletions");
         EnsureCollectionCount(
             document.OpenProfileIds,
             MaximumOpenSessions,
@@ -514,6 +529,10 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             MaximumFolders,
             "expanded-folder references");
         EnsureCollectionCount(
+            preferences.ManualTreeItemOrder,
+            ShellPreferencesNormalizer.MaximumManualTreeItems,
+            "manual tree-order references");
+        EnsureCollectionCount(
             preferences.ToolbarCommandIds,
             ToolbarCommandPreferences.MaximumCommandCount,
             "toolbar command identifiers");
@@ -672,12 +691,19 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         document.Settings ??= new WorkspaceSettings();
         document.Folders ??= [];
         document.Profiles ??= [];
+        document.PendingCredentialDeletionProfileIds ??= [];
         document.OpenProfileIds ??= [];
         document.OpenSessions ??= [];
         var shellPreferences =
             ShellPreferencesNormalizer.Normalize(document.ShellPreferences);
 
         ValidateIdentityIds(document.Folders, document.Profiles);
+
+        document.PendingCredentialDeletionProfileIds =
+            CredentialCleanupQueuePolicy.Reconcile(
+                    document.PendingCredentialDeletionProfileIds,
+                    document.Profiles.Select(profile => profile.Id))
+                .ToList();
 
         document.Settings.PuttyPath = document.Settings.PuttyPath?.Trim() ?? string.Empty;
         document.Settings.TerminalBackendPaths = NormalizeTerminalBackendPaths(
@@ -702,7 +728,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             document.Settings.ServerTreeWidth,
             190,
             2_000,
-            280);
+            320);
         if (document.Settings.ReconnectMaxAttempts is < 1 or > 20)
         {
             document.Settings.ReconnectMaxAttempts = 3;
@@ -729,10 +755,32 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
                 });
         }
 
+        if (sourceSchemaVersion <= 7)
+        {
+            if (shellPreferences.SidebarWidth == LegacyDefaultSidebarWidth)
+            {
+                shellPreferences = shellPreferences with
+                {
+                    SidebarWidth = new ShellPreferences().SidebarWidth,
+                };
+            }
+
+            if (document.Settings.ServerTreeWidth ==
+                LegacyDefaultSidebarWidth)
+            {
+                document.Settings.ServerTreeWidth =
+                    new WorkspaceSettings().ServerTreeWidth;
+            }
+        }
+
         document.ShellPreferences = shellPreferences;
         document.Settings.Hotkeys = NormalizeHotkeys(document.Settings.Hotkeys);
 
         var folders = document.Folders.ToDictionary(folder => folder.Id);
+        var treeItemIds = document.Folders
+            .Select(folder => folder.Id)
+            .Concat(document.Profiles.Select(profile => profile.Id))
+            .ToHashSet();
         var expandedFolderIds = document.ShellPreferences.ExpandedFolderIds
             .Where(folders.ContainsKey)
             .ToHashSet();
@@ -740,6 +788,10 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             document.ShellPreferences with
             {
                 ExpandedFolderIds = expandedFolderIds.ToArray(),
+                ManualTreeItemOrder = document.ShellPreferences
+                    .ManualTreeItemOrder
+                    .Where(treeItemIds.Contains)
+                    .ToArray(),
             });
         foreach (var folder in document.Folders)
         {

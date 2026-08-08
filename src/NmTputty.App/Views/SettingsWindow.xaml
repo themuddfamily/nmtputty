@@ -80,7 +80,7 @@
 
             <CheckBox x:Name="ConfirmCloseCheck"
                       Margin="0,0,0,10"
-                      Content="Confirm before closing windows that contain sessions" />
+                      Content="Confirm before closing individual sessions" />
             <CheckBox x:Name="RestoreSessionsCheck"
                       Margin="0,0,0,10"
                       Content="Restore saved open sessions on next start" />

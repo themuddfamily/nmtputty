@@ -83,6 +83,26 @@ is detached and left running, while an owned process is ended through the
 lifecycle coordinator. Attached sessions never opt into reconnect without a
 saved launch profile.
 
+Every launched owned process is also assigned to a private Windows job with
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. This is the fallback for installer-forced
+termination or a manager crash, where the WPF close path cannot run. A
+successful explicit detach clears that policy and closes the job handle before
+the terminal is treated as external. Attached processes never enter the job.
+
+Owned PuTTY/KiTTY launches suppress the terminal's duplicate close warning by
+cloning the selected saved session (or Default Settings) to a uniquely named,
+marked temporary session and setting `WarnOnClose=0` only on that clone. The
+structured launch arguments load the clone, which is deleted after native
+window discovery. A later launch removes only marked stale clones left by a
+hard crash. The user's real saved-session value is never modified; if the
+registry is unavailable, launch remains functional and PuTTY retains its own
+warning.
+
+Explicit close and detach first persist the projected remaining tab order,
+active session, legacy profile list, and normalized dock tree. A failed close
+or detach restores the previous durable projection; a successful operation
+therefore cannot be resurrected by a later abnormal manager exit.
+
 ## Reconnect policy
 
 Reconnect must be bounded and cancellable:
@@ -176,6 +196,8 @@ lifecycle parity can be marked complete.
 8. Reconnect succeeds on a later attempt with deterministic backoff.
 9. Reconnect exhaustion produces one final failure and no leaked process.
 10. Closing during backoff cancels without another launch.
+11. Closing the manager's job handle ends an owned child, while releasing the
+    detach policy leaves the child running.
 11. Attached-session close detaches by default and never terminates the process.
 12. Disposal is idempotent from every state.
 13. A failing session does not delay a healthy session.

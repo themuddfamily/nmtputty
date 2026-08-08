@@ -217,6 +217,75 @@ internal static partial class Program
         CancellationToken cancellationToken)
     {
         var initial = await LoadSnapshotAsync(workspacePath);
+        var windowResizeStarted = DateTime.UtcNow;
+        var beforeWindowResize = DescribePlacement(mainWindow);
+        Console.WriteLine();
+        Console.WriteLine(
+            "[pointer.window-resize] Drag an outer edge or corner of the " +
+            "NMT window by at least 40 pixels, then release it.");
+        var afterWindowResize = await WaitForAsync(
+            () =>
+            {
+                var placement = DescribePlacement(mainWindow);
+                var resized =
+                    Math.Abs(
+                        placement.Width - beforeWindowResize.Width) >= 40 ||
+                    Math.Abs(
+                        placement.Height - beforeWindowResize.Height) >= 40;
+                return Task.FromResult<WindowPlacementEvidence?>(
+                    resized ? placement : null);
+            },
+            StepTimeout,
+            cancellationToken);
+        var afterWindowResizeWorkspace =
+            await LoadSnapshotAsync(workspacePath);
+        summary.Steps.Add(
+            new ManualStepEvidence
+            {
+                Id = "pointer.window-resize",
+                Instructions =
+                    "Physically resize the NMT window from an outer edge " +
+                    "or corner by at least 40 pixels.",
+                StartedUtc = windowResizeStarted,
+                CompletedUtc = DateTime.UtcNow,
+                Passed =
+                    beforeWindowResize.SizingBorderPresent &&
+                    afterWindowResize.SizingBorderPresent,
+                Failure =
+                    beforeWindowResize.SizingBorderPresent &&
+                    afterWindowResize.SizingBorderPresent
+                        ? null
+                        : "The native sizing style was absent.",
+                BeforeWorkspaceSha256 = initial.FileSha256,
+                AfterWorkspaceSha256 =
+                    afterWindowResizeWorkspace.FileSha256,
+                BeforeDockLayout = initial.DockCanonical,
+                AfterDockLayout =
+                    afterWindowResizeWorkspace.DockCanonical,
+                Details =
+                {
+                    ["beforeBounds"] =
+                        $"{beforeWindowResize.Left}," +
+                        $"{beforeWindowResize.Top} " +
+                        $"{beforeWindowResize.Width}x" +
+                        $"{beforeWindowResize.Height}",
+                    ["afterBounds"] =
+                        $"{afterWindowResize.Left}," +
+                        $"{afterWindowResize.Top} " +
+                        $"{afterWindowResize.Width}x" +
+                        $"{afterWindowResize.Height}",
+                    ["sizingBorderPresentBefore"] =
+                        beforeWindowResize.SizingBorderPresent.ToString(),
+                    ["sizingBorderPresentAfter"] =
+                        afterWindowResize.SizingBorderPresent.ToString(),
+                    ["operatorAttestation"] =
+                        "The instruction required a literal physical " +
+                        "edge or corner drag; the recorder observed only " +
+                        "the resulting native bounds transition.",
+                },
+            });
+        Console.WriteLine("PASS pointer.window-resize");
+
         await RecordWorkspaceTransitionAsync(
             "pointer.tree-drag",
             "Drag 'Manual Alpha' in the server tree from 'Source' onto the 'Target' folder.",
@@ -1076,6 +1145,8 @@ internal static partial class Program
             Width = rectangle.Right - rectangle.Left,
             Height = rectangle.Bottom - rectangle.Top,
             WindowStyle = $"0x{style:X}",
+            SizingBorderPresent =
+                (style & NativeMethods.WsThickFrame) != 0,
             StandardCaptionAbsent =
                 (style & NativeMethods.WsCaption) !=
                 NativeMethods.WsCaption,
@@ -1559,6 +1630,8 @@ internal sealed class WindowPlacementEvidence
 
     public string WindowStyle { get; set; } = string.Empty;
 
+    public bool SizingBorderPresent { get; set; }
+
     public bool StandardCaptionAbsent { get; set; }
 }
 
@@ -1567,6 +1640,7 @@ internal static class NativeMethods
     public const uint GwOwner = 4;
     public const int GwlStyle = -16;
     public const long WsCaption = 0x00C00000L;
+    public const long WsThickFrame = 0x00040000L;
 
     public delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
 

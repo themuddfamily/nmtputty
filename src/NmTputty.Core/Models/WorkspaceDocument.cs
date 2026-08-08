@@ -2,7 +2,7 @@ namespace NmTputty.Core.Models;
 
 public sealed class WorkspaceDocument
 {
-    public const int CurrentSchemaVersion = 6;
+    public const int CurrentSchemaVersion = 9;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -11,6 +11,8 @@ public sealed class WorkspaceDocument
     public List<ConnectionFolder> Folders { get; set; } = [];
 
     public List<ConnectionProfile> Profiles { get; set; } = [];
+
+    public List<Guid> PendingCredentialDeletionProfileIds { get; set; } = [];
 
     public List<Guid> OpenProfileIds { get; set; } = [];
 

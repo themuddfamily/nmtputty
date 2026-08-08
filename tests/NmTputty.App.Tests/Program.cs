@@ -1,8 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Shell;
 using Microsoft.Win32;
 using NmTputty.App.Interop;
 using NmTputty.App.Services;
@@ -25,6 +30,10 @@ internal static class Program
     private const uint WmClose = 0x0010;
     private const uint WmDestroy = 0x0002;
     private const uint GuiResourceUserObjects = 1;
+    private const int GwlStyle = -16;
+    private const long WsBorder = 0x00800000L;
+    private const long WsDlgFrame = 0x00400000L;
+    private const long WsThickFrame = 0x00040000L;
     private static readonly IntPtr MessageOnlyWindow = new(-3);
     private static readonly StringBuilder ReceivedText = new();
     private static readonly List<ReceivedKeyMessage> ReceivedKeys = [];
@@ -37,19 +46,26 @@ internal static class Program
     {
         RunExecutableResolverTests();
         RunTerminalBackendAdapterTests();
+        RunConnectionProtocolPresentationTests();
         RunWorkspaceLocationTests();
+        RunWorkspaceInstanceCoordinatorTests();
+        RunMtputtyConfigurationLocationTests();
+        RunOwnedProcessLifetimeTests();
         RunApplicationHotkeyRoutingTests();
         RunNativeSystemMenuResolverTests();
         RunWindowsCredentialProviderTests();
         RunCredentialProviderPresentationTests();
         RunWindowsCredentialBulkUpdateTests();
         RunPuttyRegistryImporterTests();
+        RunPuttyCloseWarningSuppressionTests();
+        RunTreeContextMenuSelectionTests();
         RunTreeItemViewModelTests();
         RunTabTitleStateTests();
         RunBroadcastSelectionStateTests();
         RunBroadcastSelectionPersistenceTests();
         RunAutomationCapabilityTests();
         RunDockRestoreRenderPlanTests();
+        RunWindowChromeResizeStyleTests();
         var puttyBackend = BuiltInTerminalBackends.Catalog.GetRequired(
             BuiltInTerminalBackends.PuttyBackendId);
         var kittyBackend = BuiltInTerminalBackends.Catalog.GetRequired(
@@ -154,6 +170,25 @@ internal static class Program
                 Assert(ownedHost.OwnsProcess, "A launched host did not report process ownership.");
             }
             Console.WriteLine("PASS launched terminal hosts own their process");
+
+            var hiddenStart = PuttyHost.CreateOwnedProcessStartInfo(
+                Path.Combine(
+                    Path.GetTempPath(),
+                    "nmtputty-terminal",
+                    "putty.exe"),
+                ["-ssh", "example.invalid"]);
+            Assert(
+                !hiddenStart.UseShellExecute &&
+                hiddenStart.WindowStyle == ProcessWindowStyle.Hidden &&
+                hiddenStart.WorkingDirectory == Path.Combine(
+                    Path.GetTempPath(),
+                    "nmtputty-terminal") &&
+                hiddenStart.ArgumentList.SequenceEqual(
+                    ["-ssh", "example.invalid"]),
+                "An owned terminal launch could expose its top-level window " +
+                "before NMT embeds it or lock NMT PuTTY's install directory.");
+            Console.WriteLine(
+                "PASS owned terminal launches stay hidden until embedded");
 
             using (var currentProcess = Process.GetCurrentProcess())
             using (var attachedHost = PuttyHost.AttachExisting(currentProcess, window))
@@ -528,6 +563,130 @@ internal static class Program
         }
     }
 
+    private static void RunOwnedProcessLifetimeTests()
+    {
+        static Process StartSleeper()
+        {
+            var commandInterpreter =
+                Environment.GetEnvironmentVariable("ComSpec") ??
+                Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.System),
+                    "cmd.exe");
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = commandInterpreter,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            startInfo.ArgumentList.Add("/d");
+            startInfo.ArgumentList.Add("/c");
+            startInfo.ArgumentList.Add("ping 127.0.0.1 -n 31 > nul");
+            return Process.Start(startInfo) ??
+                throw new InvalidOperationException(
+                    "Windows did not start the lifetime-test process.");
+        }
+
+        using (var terminated = StartSleeper())
+        {
+            using (var lifetime = OwnedProcessLifetimeJob.Attach(terminated))
+            {
+            }
+
+            Assert(
+                terminated.WaitForExit(5_000),
+                "Closing an owned lifetime job did not terminate its process.");
+        }
+
+        using (var detached = StartSleeper())
+        {
+            try
+            {
+                using (var lifetime = OwnedProcessLifetimeJob.Attach(detached))
+                {
+                    lifetime.AllowProcessToSurviveClose();
+                }
+
+                Thread.Sleep(100);
+                Assert(
+                    !detached.HasExited,
+                    "A terminal released for explicit detach was terminated.");
+            }
+            finally
+            {
+                if (!detached.HasExited)
+                {
+                    detached.Kill(entireProcessTree: true);
+                    _ = detached.WaitForExit(5_000);
+                }
+            }
+        }
+
+        Console.WriteLine(
+            "PASS owned terminal jobs end forced-exit orphans but preserve detach");
+    }
+
+    private static void RunWorkspaceInstanceCoordinatorTests()
+    {
+        var workspacePath = Path.Combine(
+            Path.GetTempPath(),
+            $"nmtputty-instance-{Guid.NewGuid():N}",
+            "workspace.json");
+        Assert(
+            WorkspaceInstanceCoordinator.CreateObjectName(workspacePath) ==
+            WorkspaceInstanceCoordinator.CreateObjectName(
+                workspacePath.ToUpperInvariant()),
+            "Workspace instance identity changed with path casing.");
+
+        using (var first = new WorkspaceInstanceCoordinator(workspacePath))
+        using (var second = new WorkspaceInstanceCoordinator(workspacePath))
+        {
+            Assert(
+                first.TryAcquire(),
+                "The first workspace instance did not acquire ownership.");
+            var secondAcquired = Task.Run(second.TryAcquire)
+                .GetAwaiter()
+                .GetResult();
+            Assert(
+                !secondAcquired,
+                "A second process could acquire the same workspace instance.");
+            second.SignalPrimary();
+        }
+
+        using (var replacement =
+               new WorkspaceInstanceCoordinator(workspacePath))
+        {
+            Assert(
+                replacement.TryAcquire(),
+                "Workspace ownership was not released during shutdown.");
+        }
+
+        Console.WriteLine(
+            "PASS workspace instance ownership prevents stale parallel writers");
+    }
+
+    private static void RunConnectionProtocolPresentationTests()
+    {
+        var options = ConnectionProtocolOption.All;
+        Assert(
+            options.Select(option => option.Value).SequenceEqual(
+                Enum.GetValues<ConnectionProtocol>()) &&
+            options.Select(option => option.DisplayName).SequenceEqual(
+            [
+                "SSH",
+                "Telnet",
+                "Rlogin",
+                "Raw",
+                "Serial",
+            ]) &&
+            ConnectionProtocolOption.For(ConnectionProtocol.Ssh).ToString() ==
+                "SSH" &&
+            options.All(option => option.ToString() == option.DisplayName),
+            "Protocol selectors did not expose the canonical user-facing " +
+            "labels.");
+        Console.WriteLine(
+            "PASS protocol selectors display SSH with canonical capitalization");
+    }
+
     private static void RunHungNativeWindowIsolationTests()
     {
         var blockedTarget = new TerminalAutomationTarget(
@@ -710,6 +869,56 @@ internal static class Program
             window.ReceivedText == "x",
             "A native soak window did not receive its targeted character.");
         return window.Handle;
+    }
+
+    private static void RunWindowChromeResizeStyleTests()
+    {
+        var window = new Window
+        {
+            Width = 800,
+            Height = 600,
+            ResizeMode = ResizeMode.CanResize,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+        };
+        WindowChrome.SetWindowChrome(
+            window,
+            new WindowChrome
+            {
+                CaptionHeight = 40,
+                GlassFrameThickness = new Thickness(0),
+                ResizeBorderThickness = new Thickness(6),
+                UseAeroCaptionButtons = false,
+            });
+        WindowChromeBoundsManager.SetIsEnabled(window, true);
+
+        var handle = IntPtr.Zero;
+        try
+        {
+            handle = new WindowInteropHelper(window).EnsureHandle();
+            var style = GetWindowStyle(handle);
+            Assert(
+                (style & WsThickFrame) != 0,
+                "Custom chrome removed WS_THICKFRAME and disabled native " +
+                "edge resizing.");
+            Assert(
+                (style & (WsBorder | WsDlgFrame)) == 0,
+                "Custom chrome retained a painted standard frame style.");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        Console.WriteLine(
+            "PASS custom chrome retains native sizing without a painted frame");
+    }
+
+    private static long GetWindowStyle(IntPtr window)
+    {
+        return IntPtr.Size == 8
+            ? GetWindowLongPtr64(window, GwlStyle).ToInt64()
+            : GetWindowLong32(window, GwlStyle);
     }
 
     private static void RunDockRestoreRenderPlanTests()
@@ -971,6 +1180,193 @@ internal static class Program
                 testRoot,
                 throwOnMissingSubKey: false);
         }
+    }
+
+    private static void RunPuttyCloseWarningSuppressionTests()
+    {
+        var testRoot =
+            $@"Software\NMT PuTTY\Tests\{Guid.NewGuid():N}";
+        var sessionsPath = testRoot + @"\Sessions";
+        try
+        {
+            using (var sessions = Registry.CurrentUser.CreateSubKey(
+                       sessionsPath,
+                       writable: true))
+            {
+                using var defaults = sessions?.CreateSubKey(
+                    "Default%20Settings",
+                    writable: true);
+                defaults?.SetValue(
+                    PuttyCloseWarningSuppression.WarningRegistryValueName,
+                    1,
+                    RegistryValueKind.DWord);
+
+                using var production = sessions?.CreateSubKey(
+                    "Production%20SSH",
+                    writable: true);
+                production?.SetValue("HostName", "example.invalid");
+            }
+
+            var defaultsSuppression =
+                new PuttyCloseWarningSuppression(sessionsPath, null);
+            string firstTemporarySession;
+            using (var first = defaultsSuppression.Acquire())
+            {
+                firstTemporarySession = first.TemporarySessionName ??
+                    throw new InvalidOperationException(
+                        "A temporary PuTTY session was not created.");
+                Assert(
+                    ReadWarningValue(
+                        sessionsPath,
+                        "Default%20Settings") == 1,
+                    "The user's default PuTTY close warning was changed.");
+                Assert(
+                    ReadWarningValue(
+                        sessionsPath,
+                        firstTemporarySession) == 0,
+                    "The temporary PuTTY session did not suppress the warning.");
+                using (var second = defaultsSuppression.Acquire())
+                {
+                    Assert(
+                        second.TemporarySessionName is not null &&
+                        second.TemporarySessionName != firstTemporarySession,
+                        "Overlapping launches shared a temporary session.");
+                    Assert(
+                        ReadWarningValue(
+                            sessionsPath,
+                            "Default%20Settings") == 1,
+                        "An overlapping launch changed the user's setting.");
+                }
+            }
+
+            Assert(
+                ReadWarningValue(
+                    sessionsPath,
+                    "Default%20Settings") == 1,
+                "The original PuTTY close-warning value changed.");
+            Assert(
+                Registry.CurrentUser.OpenSubKey(
+                    $@"{sessionsPath}\{firstTemporarySession}") is null,
+                "A disposed temporary PuTTY session was retained.");
+
+            string productionTemporarySession;
+            using (var productionScope = new PuttyCloseWarningSuppression(
+                       sessionsPath,
+                       "Production SSH").Acquire())
+            {
+                productionTemporarySession =
+                    productionScope.TemporarySessionName ??
+                    throw new InvalidOperationException(
+                        "The named PuTTY session was not cloned.");
+                Assert(
+                    ReadWarningValue(
+                        sessionsPath,
+                        productionTemporarySession) == 0,
+                    "A named temporary session did not suppress its warning.");
+                using var temporary = Registry.CurrentUser.OpenSubKey(
+                    $@"{sessionsPath}\{productionTemporarySession}");
+                Assert(
+                    string.Equals(
+                        temporary?.GetValue("HostName") as string,
+                        "example.invalid",
+                        StringComparison.Ordinal),
+                    "The named PuTTY session values were not cloned.");
+            }
+
+            using (var production = Registry.CurrentUser.OpenSubKey(
+                       $@"{sessionsPath}\Production%20SSH"))
+            {
+                Assert(
+                    production is not null &&
+                    !production.GetValueNames().Contains(
+                        PuttyCloseWarningSuppression
+                            .WarningRegistryValueName,
+                        StringComparer.OrdinalIgnoreCase),
+                    "A session without WarnOnClose gained a persistent value.");
+            }
+
+            using (var fallback = new PuttyCloseWarningSuppression(
+                       sessionsPath,
+                       "Missing session").Acquire())
+            {
+                Assert(
+                    fallback.TemporarySessionName is not null &&
+                    ReadWarningValue(
+                        sessionsPath,
+                        fallback.TemporarySessionName) == 0 &&
+                    ReadWarningValue(
+                        sessionsPath,
+                        "Default%20Settings") == 1,
+                    "A missing saved session did not fall back to defaults.");
+            }
+
+            var staleSessionName =
+                PuttyCloseWarningSuppression.TemporarySessionPrefix + "stale";
+            using (var stale = Registry.CurrentUser.CreateSubKey(
+                       $@"{sessionsPath}\{staleSessionName}",
+                       writable: true))
+            {
+                stale?.SetValue(
+                    PuttyCloseWarningSuppression.TemporarySessionMarkerName,
+                    1,
+                    RegistryValueKind.DWord);
+            }
+
+            var unmarkedSessionName =
+                PuttyCloseWarningSuppression.TemporarySessionPrefix + "user";
+            using (Registry.CurrentUser.CreateSubKey(
+                       $@"{sessionsPath}\{unmarkedSessionName}",
+                       writable: true))
+            {
+            }
+
+            using (defaultsSuppression.Acquire())
+            {
+                Assert(
+                    Registry.CurrentUser.OpenSubKey(
+                        $@"{sessionsPath}\{staleSessionName}") is null,
+                    "A stale marked temporary session was not cleaned up.");
+                using var unmarked = Registry.CurrentUser.OpenSubKey(
+                    $@"{sessionsPath}\{unmarkedSessionName}");
+                Assert(
+                    unmarked is not null,
+                    "An unmarked registry session was deleted as stale.");
+            }
+
+            var suppressedArguments = PuttyHost
+                .CreateSuppressedLaunchArguments(
+                    ["-load", "Production SSH", "-ssh", "host.invalid"],
+                    "temporary-session");
+            Assert(
+                suppressedArguments.SequenceEqual(
+                    ["-load", "temporary-session", "-ssh", "host.invalid"]),
+                "The PuTTY launch did not replace the saved-session argument.");
+            Assert(
+                PuttyCloseWarningSuppression.RetryPendingCleanup() == 0,
+                "Temporary PuTTY session cleanup remained pending.");
+            Console.WriteLine(
+                "PASS NMT-owned PuTTY launches use isolated close-warning sessions");
+            Console.WriteLine(
+                "PASS stale temporary PuTTY sessions are cleaned without touching user sessions");
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(
+                testRoot,
+                throwOnMissingSubKey: false);
+        }
+    }
+
+    private static int? ReadWarningValue(
+        string sessionsPath,
+        string encodedSessionName)
+    {
+        using var session = Registry.CurrentUser.OpenSubKey(
+            $@"{sessionsPath}\{encodedSessionName}");
+        return session?.GetValue(
+            PuttyCloseWarningSuppression.WarningRegistryValueName,
+            null,
+            RegistryValueOptions.DoNotExpandEnvironmentNames) as int?;
     }
 
     private static void RunTerminalBackendAdapterTests()
@@ -1239,13 +1635,29 @@ internal static class Program
                     invalidPuttySettings,
                     putty) is null,
                 "An invalid explicit PuTTY path silently fell back to another installation.");
-            invalidPuttySettings.PuttyPath = string.Empty;
-            invalidPuttySettings.TerminalBackendPaths.Clear();
-            Assert(
-                TerminalExecutableResolver.Find(
-                    invalidPuttySettings,
-                    putty) is not null,
-                "An empty PuTTY path did not permit normal auto-discovery.");
+            var originalExecutableSearchPath =
+                Environment.GetEnvironmentVariable("PATH");
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    "PATH",
+                    string.IsNullOrWhiteSpace(originalExecutableSearchPath)
+                        ? temporaryDirectory
+                        : $"{temporaryDirectory}{Path.PathSeparator}{originalExecutableSearchPath}");
+                invalidPuttySettings.PuttyPath = string.Empty;
+                invalidPuttySettings.TerminalBackendPaths.Clear();
+                Assert(
+                    TerminalExecutableResolver.Find(
+                        invalidPuttySettings,
+                        putty) is not null,
+                    "An empty PuTTY path did not permit normal auto-discovery.");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    "PATH",
+                    originalExecutableSearchPath);
+            }
             Console.WriteLine(
                 "PASS explicit invalid PuTTY paths do not silently fall back");
             Console.WriteLine(
@@ -1315,6 +1727,43 @@ internal static class Program
             "Portable and installed workspace paths overlap.");
         Console.WriteLine(
             "PASS portable selectors remain isolated from installed-user storage");
+    }
+
+    private static void RunMtputtyConfigurationLocationTests()
+    {
+        var testRoot = Path.Combine(
+            Path.GetTempPath(),
+            "nmtputty-location-tests",
+            Guid.NewGuid().ToString("N"));
+        var roamingApplicationData = Path.Combine(testRoot, "roaming");
+        var ttyPlusDirectory = Path.Combine(
+            roamingApplicationData,
+            MtputtyConfigurationLocationPolicy.VendorDirectoryName);
+        var expectedFile = Path.Combine(
+            ttyPlusDirectory,
+            MtputtyConfigurationLocationPolicy.ConfigurationFileName);
+        try
+        {
+            Directory.CreateDirectory(ttyPlusDirectory);
+            File.WriteAllText(expectedFile, "<MTPutty />");
+            var actual =
+                MtputtyConfigurationLocationPolicy.ResolveDialogDefaults(
+                    roamingApplicationData);
+            Assert(
+                actual.InitialDirectory == ttyPlusDirectory &&
+                actual.FileName == expectedFile,
+                "The MTPuTTY picker did not preselect the default roaming " +
+                "configuration file.");
+            Console.WriteLine(
+                "PASS MTPuTTY import defaults to its roaming configuration file");
+        }
+        finally
+        {
+            if (Directory.Exists(testRoot))
+            {
+                Directory.Delete(testRoot, recursive: true);
+            }
+        }
     }
 
     private static void RunWindowsCredentialProviderTests()
@@ -1512,6 +1961,87 @@ internal static class Program
         }
     }
 
+    private static void RunTreeContextMenuSelectionTests()
+    {
+        var tree = new TreeView();
+        var folderLabel = new TextBlock
+        {
+            Text = "Folder to delete",
+        };
+        var folder = new TreeViewItem
+        {
+            Header = folderLabel,
+        };
+        var server = new TreeViewItem
+        {
+            Header = "Previously selected server",
+        };
+        tree.Items.Add(folder);
+        tree.Items.Add(server);
+        var host = new Window
+        {
+            Content = tree,
+            Width = 320,
+            Height = 200,
+            Left = -10_000,
+            Top = -10_000,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
+        };
+        try
+        {
+            host.Show();
+            host.UpdateLayout();
+            server.IsSelected = true;
+
+            var selected = TreeContextMenuSelection.TrySelectItem(
+                tree,
+                folderLabel);
+
+            Assert(
+                selected &&
+                folder.IsSelected &&
+                !server.IsSelected,
+                "Right-click targeting did not replace the previously " +
+                "selected server with the clicked folder.");
+            Assert(
+                !TreeContextMenuSelection.TrySelectItem(
+                    tree,
+                    new object()) &&
+                folder.IsSelected,
+                "A context click outside the tree items changed selection.");
+
+            var serverActions =
+                TreeContextMenuSelection.GetActionState(
+                    new TreeItemViewModel(new ConnectionProfile()));
+            var folderActions =
+                TreeContextMenuSelection.GetActionState(
+                    new TreeItemViewModel(new ConnectionFolder()));
+            Assert(
+                serverActions is
+                {
+                    ShowServerProperties: true,
+                    ShowFolderRename: false,
+                } &&
+                folderActions is
+                {
+                    ShowServerProperties: false,
+                    ShowFolderRename: true,
+                },
+                "Tree context actions did not distinguish server properties " +
+                "from folder rename.");
+        }
+        finally
+        {
+            host.Close();
+        }
+
+        Console.WriteLine(
+            "PASS tree context commands target the right-clicked item and " +
+            "expose type-specific properties actions");
+    }
+
     private static void RunTreeItemViewModelTests()
     {
         var persistentFolder = new ConnectionFolder
@@ -1541,6 +2071,24 @@ internal static class Program
             "Tree selection state could not be restored through its view model.");
         Console.WriteLine(
             "PASS tree selection state survives a projection rebuild");
+
+        var dropIndicatorNotifications = 0;
+        persistent.PropertyChanged += (_, eventArgs) =>
+        {
+            if (eventArgs.PropertyName ==
+                nameof(TreeItemViewModel.DropIndicator))
+            {
+                dropIndicatorNotifications++;
+            }
+        };
+        persistent.DropIndicator = TreeDropIndicator.Before;
+        persistent.DropIndicator = TreeDropIndicator.None;
+        Assert(
+            persistent.DropIndicator == TreeDropIndicator.None &&
+            dropIndicatorNotifications == 2,
+            "Tree drag targets did not expose transient insertion feedback.");
+        Console.WriteLine(
+            "PASS tree drag targets expose transient insertion feedback");
 
         var filteredFolder = new ConnectionFolder
         {
@@ -2653,8 +3201,9 @@ internal static class Program
 
         public int KeyDeliveryCount { get; private set; }
 
-        public void FocusTerminal()
+        public bool FocusTerminal()
         {
+            return true;
         }
 
         public void SetTerminalVisible(bool visible)
@@ -2785,6 +3334,20 @@ internal static class Program
         public string ClassName;
         public IntPtr SmallIcon;
     }
+
+    [DllImport(
+        "user32.dll",
+        EntryPoint = "GetWindowLongW",
+        SetLastError = true)]
+    private static extern int GetWindowLong32(IntPtr window, int index);
+
+    [DllImport(
+        "user32.dll",
+        EntryPoint = "GetWindowLongPtrW",
+        SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr64(
+        IntPtr window,
+        int index);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandle(string? moduleName);

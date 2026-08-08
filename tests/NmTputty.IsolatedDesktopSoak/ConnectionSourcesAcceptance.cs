@@ -81,12 +81,12 @@ internal static partial class Program
                 LaunchTimeout);
             await SetCommandPaletteSearchAsync(
                 palette,
-                "import reload saved sessions",
+                "import saved sessions",
                 LaunchTimeout);
             var sourceState = await WaitForCommandPaletteStateAsync(
                 palette,
                 "2 matching commands",
-                "Import or reload KiTTY sessions",
+                "Import KiTTY saved sessions",
                 runEnabled: true,
                 LaunchTimeout);
             evidence.InitialSelection =
@@ -105,8 +105,8 @@ internal static partial class Program
                 .ToArray();
             if (!evidence.SourceCommandNames.SequenceEqual(
                 [
-                    "Import or reload KiTTY sessions",
-                    "Import or reload PuTTY sessions",
+                    "Import KiTTY saved sessions",
+                    "Import PuTTY saved sessions",
                 ],
                 StringComparer.Ordinal))
             {
@@ -122,7 +122,7 @@ internal static partial class Program
             var idState = await WaitForCommandPaletteStateAsync(
                 palette,
                 "1 matching command",
-                "Import or reload PuTTY sessions",
+                "Import PuTTY saved sessions",
                 runEnabled: true,
                 LaunchTimeout);
             evidence.StableIdSearchSelection =

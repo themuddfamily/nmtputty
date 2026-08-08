@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NmTputty.Core.Models;
+using NmTputty.Core.Security;
+using NmTputty.Core.Sessions;
 
 namespace NmTputty.Core.Services;
 
@@ -66,6 +68,7 @@ public sealed class ServerTreeMergeService
         }
 
         JsonWorkspaceStore.ValidateBounds(current);
+        var importedManualOrder = ReadImportedManualOrder(imported);
         var validatedImport = _transfer.Import(
             _transfer.Export(imported, DateTimeOffset.UnixEpoch));
         var currentNode = SerializeWorkspace(current);
@@ -188,12 +191,24 @@ public sealed class ServerTreeMergeService
         currentNode["folders"] = resultFolders;
         currentNode["profiles"] = resultProfiles;
         var merged = DeserializeWorkspace(currentNode);
-        JsonWorkspaceStore.ValidateBounds(merged);
         var finalProfileIds = IndexNodes(
                 CloneArray(currentNode["profiles"]),
                 "profile")
             .Keys
             .ToHashSet();
+        ApplyImportedManualOrder(
+            current,
+            merged,
+            importedManualOrder,
+            mode,
+            remappedFolders,
+            remappedProfiles);
+        merged.PendingCredentialDeletionProfileIds =
+            CredentialCleanupQueuePolicy.Reconcile(
+                    merged.PendingCredentialDeletionProfileIds,
+                    finalProfileIds)
+                .ToList();
+        JsonWorkspaceStore.ValidateBounds(merged);
         var orphanedSessionIds = FindOrphanedOpenSessions(
             currentNode,
             finalProfileIds);
@@ -208,6 +223,113 @@ public sealed class ServerTreeMergeService
             new ReadOnlyDictionary<Guid, Guid>(remappedProfiles),
             orphanedSessionIds,
             missingLegacyProfileIds);
+    }
+
+    private static IReadOnlyList<Guid> ReadImportedManualOrder(
+        WorkspaceDocument imported)
+    {
+        var preferences = ShellPreferencesNormalizer.Normalize(
+            imported.ShellPreferences);
+        if (preferences.TreeSort != SessionTreeSortPreference.Manual ||
+            preferences.ManualTreeItemOrder.Count == 0)
+        {
+            return [];
+        }
+
+        var validIds = imported.Folders
+            .Select(folder => folder.Id)
+            .Concat(imported.Profiles.Select(profile => profile.Id))
+            .ToHashSet();
+        var included = new HashSet<Guid>();
+        return preferences.ManualTreeItemOrder
+            .Where(id => validIds.Contains(id) && included.Add(id))
+            .ToArray();
+    }
+
+    private static void ApplyImportedManualOrder(
+        WorkspaceDocument current,
+        WorkspaceDocument merged,
+        IReadOnlyList<Guid> importedOrder,
+        ServerTreeImportMode mode,
+        IReadOnlyDictionary<Guid, Guid> remappedFolders,
+        IReadOnlyDictionary<Guid, Guid> remappedProfiles)
+    {
+        if (importedOrder.Count == 0)
+        {
+            return;
+        }
+
+        var finalIds = merged.Folders
+            .Select(folder => folder.Id)
+            .Concat(merged.Profiles.Select(profile => profile.Id))
+            .ToHashSet();
+        var result = new List<Guid>(finalIds.Count);
+        var included = new HashSet<Guid>();
+
+        if (mode != ServerTreeImportMode.Replace)
+        {
+            foreach (var id in CaptureCurrentOrder(current))
+            {
+                if (finalIds.Contains(id) && included.Add(id))
+                {
+                    result.Add(id);
+                }
+            }
+        }
+
+        foreach (var sourceId in importedOrder)
+        {
+            var mappedId = remappedFolders.GetValueOrDefault(
+                sourceId,
+                remappedProfiles.GetValueOrDefault(sourceId, sourceId));
+            if (finalIds.Contains(mappedId) && included.Add(mappedId))
+            {
+                result.Add(mappedId);
+            }
+        }
+
+        foreach (var id in CaptureCurrentOrder(merged))
+        {
+            if (finalIds.Contains(id) && included.Add(id))
+            {
+                result.Add(id);
+            }
+        }
+
+        merged.ShellPreferences = ShellPreferencesNormalizer.Normalize(
+            merged.ShellPreferences with
+            {
+                TreeSort = SessionTreeSortPreference.Manual,
+                SortFoldersFirst = false,
+                ManualTreeItemOrder = result,
+            });
+    }
+
+    private static IReadOnlyList<Guid> CaptureCurrentOrder(
+        WorkspaceDocument workspace)
+    {
+        var manualOrder = workspace.ShellPreferences.ManualTreeItemOrder;
+        var validIds = workspace.Folders
+            .Select(folder => folder.Id)
+            .Concat(workspace.Profiles.Select(profile => profile.Id))
+            .ToHashSet();
+        var result = new List<Guid>(validIds.Count);
+        var included = new HashSet<Guid>();
+        if (workspace.ShellPreferences.TreeSort ==
+            SessionTreeSortPreference.Manual)
+        {
+            result.AddRange(manualOrder.Where(id =>
+                validIds.Contains(id) && included.Add(id)));
+        }
+
+        var displayedOrder = new SessionTreeManualOrderOperations()
+            .CaptureDisplayedOrder(
+                workspace.Folders,
+                workspace.Profiles,
+                workspace.ShellPreferences.TreeSort,
+                workspace.ShellPreferences.SortFoldersFirst);
+        result.AddRange(displayedOrder.Where(included.Add));
+        return result;
     }
 
     private static (

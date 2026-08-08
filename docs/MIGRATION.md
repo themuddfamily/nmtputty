@@ -43,10 +43,16 @@ Windows Credential Manager and not in the workspace.
 
 1. In MTPuTTY, export the server tree, or make a private backup of
    `mtputty.xml`.
-2. In NMT PuTTY, choose **Server → Import server tree…** and select the XML
-   file.
+2. In NMT PuTTY, choose **Import → MTPuTTY saved sessions…** and select the
+   XML file. The separate **PuTTY saved sessions…** item reads PuTTY's Windows
+   registry and is not the MTPuTTY migration path. The picker starts at
+   `%APPDATA%\TTYPlus\mtputty.xml` when the normal per-user configuration is
+   present; browse elsewhere for a portable configuration or exported tree.
 3. Review the compatibility summary. It reports imported items, ignored
    sensitive fields, skipped nodes, and protocols that defaulted to SSH.
+   The imported mixed folder/server encounter order becomes the initial manual
+   tree order. Replace reproduces that order; merge keeps existing items in
+   place and appends newly imported siblings in their MTPuTTY order.
 4. Choose a merge mode. “Merge and remap collisions” preserves the current
    tree and assigns fresh IDs to colliding imported items.
 5. Review migrated profiles before connecting, especially profiles reported as
@@ -83,9 +89,19 @@ sensitive, keep both the source XML and any NMT PuTTY tree export private.
 
 Workspace schema 5 added the per-tab Send Script target choice. Schema 6 adds
 optional `connectionSourceId` and `connectionSourceItemId` provenance to saved
-profiles. Schema-5 and older workspaces remain readable: every legacy tab keeps
-the safe checked default, and every legacy profile initially has no invented
-source identity.
+profiles. Schema 7 adds the stable-ID manual tree-order sequence. Schema-6 and
+older workspaces remain readable: every legacy tab keeps the safe checked
+default, every legacy profile initially has no invented source identity, and
+an older workspace keeps its existing selected sort until the first manual
+drag captures the displayed order.
+
+Schema 8 increases the initial session-sidebar width from 280 to 320 pixels.
+An existing schema-7 workspace using the exact old default is upgraded once;
+any non-default width selected by the user remains unchanged.
+
+Schema 9 adds a bounded `pendingCredentialDeletionProfileIds` queue. Existing
+workspaces receive an empty queue. It contains only stable GUIDs and is used to
+retry an explicit credential-forget request after a provider failure.
 
 When the user explicitly refreshes a built-in PuTTY or KiTTY source, a legacy
 profile with the same compatible backend and saved-session name can be adopted
@@ -94,6 +110,6 @@ remain independent. Refresh updates source-owned endpoint metadata but preserves
 the local profile name, arguments, script, automatic-login and reconnect
 settings, batch choice, credentials, and tree placement.
 
-The first successful workspace save writes schema 6 atomically. No profile,
+The first successful workspace save writes schema 9 atomically. No profile,
 folder, layout, active-tab, or credential-vault data is removed by this
 migration.

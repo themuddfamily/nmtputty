@@ -26,6 +26,7 @@ internal static class ShellPreferencesScenarios
     {
         var defaults = ShellPreferencesNormalizer.Normalize(null);
         Equal(SessionTreeSortPreference.NameAscending, defaults.TreeSort);
+        Equal(320d, defaults.SidebarWidth);
         True(defaults.SortFoldersFirst);
         True(defaults.ShowSessionNavigator);
         True(
@@ -34,6 +35,8 @@ internal static class ShellPreferencesScenarios
 
         var expandedFolderId =
             Guid.Parse("906f82a7-099a-482b-8299-ce3b7d102410");
+        var manualItemId =
+            Guid.Parse("4b1d557b-974e-4167-b0a3-0e903c53ce25");
         var normalized = ShellPreferencesNormalizer.Normalize(
             new ShellPreferences
             {
@@ -50,6 +53,12 @@ internal static class ShellPreferencesScenarios
                     Guid.Empty,
                     expandedFolderId,
                     expandedFolderId,
+                ],
+                ManualTreeItemOrder =
+                [
+                    Guid.Empty,
+                    manualItemId,
+                    manualItemId,
                 ],
                 ToolbarCommandIds =
                 [
@@ -73,6 +82,8 @@ internal static class ShellPreferencesScenarios
         True(!normalized.ShowSessionNavigator);
         Equal(1, normalized.ExpandedFolderIds.Count);
         Equal(expandedFolderId, normalized.ExpandedFolderIds[0]);
+        Equal(1, normalized.ManualTreeItemOrder.Count);
+        Equal(manualItemId, normalized.ManualTreeItemOrder[0]);
         True(normalized.WindowPlacement is null);
         True(
             normalized.ToolbarCommandIds.SequenceEqual(

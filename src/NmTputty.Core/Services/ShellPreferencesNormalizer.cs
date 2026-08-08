@@ -13,6 +13,7 @@ public static class ShellPreferencesNormalizer
     public const double MinimumWindowHeight = 480;
     public const double MinimumVisibleWindowEdge = 64;
     public const int MaximumExpandedFolders = 4096;
+    public const int MaximumManualTreeItems = 8192;
 
     public static ShellPreferences Normalize(ShellPreferences? preferences)
     {
@@ -39,6 +40,8 @@ public static class ShellPreferencesNormalizer
                 source.ToolbarCommandIds),
             ExpandedFolderIds = NormalizeExpandedFolders(
                 source.ExpandedFolderIds),
+            ManualTreeItemOrder = NormalizeManualTreeItemOrder(
+                source.ManualTreeItemOrder),
             WindowPlacement = NormalizeSavedPlacement(source.WindowPlacement),
         };
     }
@@ -201,6 +204,34 @@ public static class ShellPreferencesNormalizer
 
             normalized.Add(folderId);
             if (normalized.Count == MaximumExpandedFolders)
+            {
+                break;
+            }
+        }
+
+        return normalized;
+    }
+
+    private static IReadOnlyList<Guid> NormalizeManualTreeItemOrder(
+        IReadOnlyList<Guid>? itemIds)
+    {
+        if (itemIds is null || itemIds.Count == 0)
+        {
+            return [];
+        }
+
+        var normalized = new List<Guid>(
+            Math.Min(itemIds.Count, MaximumManualTreeItems));
+        var included = new HashSet<Guid>();
+        foreach (var itemId in itemIds)
+        {
+            if (itemId == Guid.Empty || !included.Add(itemId))
+            {
+                continue;
+            }
+
+            normalized.Add(itemId);
+            if (normalized.Count == MaximumManualTreeItems)
             {
                 break;
             }

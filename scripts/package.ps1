@@ -2,7 +2,7 @@
 param(
     [Parameter()]
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
-    [string] $Version = '0.1.0',
+    [string] $Version,
 
     [Parameter()]
     [string] $InstallerSignParameters = $env:NMT_VELOPACK_SIGN_PARAMS
@@ -73,31 +73,137 @@ function Get-ExecutableIconPixelHash {
     }
 }
 
+function Get-ReleaseInputFingerprint {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Root
+    )
+
+    $inputPaths = @(
+        (Join-Path $Root 'global.json'),
+        (Join-Path $Root 'Directory.Build.props'),
+        (Join-Path $Root 'LICENSE'),
+        (Join-Path $Root '.config\dotnet-tools.json'),
+        (Join-Path $Root 'scripts\package.ps1'),
+        (Join-Path $Root 'src\NmTputty.Core'),
+        (Join-Path $Root 'src\NmTputty.App')
+    )
+    $files = foreach ($inputPath in $inputPaths) {
+        if (Test-Path -LiteralPath $inputPath -PathType Leaf) {
+            Get-Item -LiteralPath $inputPath
+            continue
+        }
+
+        Get-ChildItem -LiteralPath $inputPath -File -Recurse |
+            Where-Object {
+                $_.FullName -notmatch '[\\/](?:bin|obj)[\\/]'
+            }
+    }
+    $entries = $files |
+        Sort-Object FullName |
+        ForEach-Object {
+            $relative = [System.IO.Path]::GetRelativePath(
+                $Root,
+                $_.FullName).Replace('\', '/')
+            $hash = (Get-FileHash `
+                -LiteralPath $_.FullName `
+                -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$relative  $hash"
+        }
+    $encoded = [System.Text.Encoding]::UTF8.GetBytes(
+        [string]::Join("`n", $entries))
+    return [Convert]::ToHexString(
+        [System.Security.Cryptography.SHA256]::HashData($encoded)
+    ).ToLowerInvariant()
+}
+
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$packageRoot = Join-Path $repositoryRoot 'artifacts\packages'
-$artifactRoot = Join-Path $packageRoot $Version
-$stagingRoot = Join-Path $packageRoot (
-    ".staging-$Version-$([Guid]::NewGuid().ToString('N'))")
-$portableOutput = Join-Path $stagingRoot 'nmtputty-portable-win-x64'
-$frameworkOutput = Join-Path $stagingRoot 'nmtputty-framework-dependent'
+$requiredSdk = [string]((
+    Get-Content `
+        -LiteralPath (Join-Path $repositoryRoot 'global.json') `
+        -Raw |
+        ConvertFrom-Json
+).sdk.version)
+$resolvedSdk = (& dotnet --version).Trim()
+if ($LASTEXITCODE -ne 0 -or $resolvedSdk -ne $requiredSdk) {
+    throw "Packaging requires .NET SDK $requiredSdk; resolved $resolvedSdk."
+}
+$applicationProject = Join-Path `
+    $repositoryRoot `
+    'src\NmTputty.App\NmTputty.App.csproj'
+$applicationProjectXml = [xml](
+    Get-Content -LiteralPath $applicationProject -Raw)
+$declaredVersion = [string](@(
+    $applicationProjectXml.Project.PropertyGroup.Version
+)[0])
+if ([string]::IsNullOrWhiteSpace($declaredVersion) -or
+    $declaredVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw 'The application project must declare one three-part release version.'
+}
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $Version = $declaredVersion
+}
+$versionBase = $Version.Split('-', 2)[0]
+if ($versionBase -ne $declaredVersion) {
+    throw "Package version $Version does not match project version $declaredVersion."
+}
+
+$releaseInputFingerprint = Get-ReleaseInputFingerprint -Root $repositoryRoot
+$distributionRoot = Join-Path $repositoryRoot 'dist'
+$existingReleaseIndex = Join-Path $distributionRoot 'releases.win.json'
+if (Test-Path -LiteralPath $existingReleaseIndex -PathType Leaf) {
+    $existingIndex = Get-Content -LiteralPath $existingReleaseIndex -Raw |
+        ConvertFrom-Json
+    $existingAssets = @($existingIndex.Assets)
+    if ($existingAssets.Count -eq 1) {
+        $existingVersion = [string]$existingAssets[0].Version
+        $existingVersionBase = $existingVersion.Split('-', 2)[0]
+        if ([version]$versionBase -lt [version]$existingVersionBase) {
+            throw "Package version $Version is older than existing distribution $existingVersion."
+        }
+    }
+
+    if ($existingAssets.Count -eq 1 -and
+        $existingVersion -eq $Version) {
+        $existingFingerprintPath = Join-Path `
+            $distributionRoot `
+            'BUILD-INPUTS.sha256'
+        if (-not (Test-Path `
+                -LiteralPath $existingFingerprintPath `
+                -PathType Leaf)) {
+            throw "Version $Version already exists without input identity evidence. Increment the project version."
+        }
+
+        $existingFingerprint = (
+            Get-Content -LiteralPath $existingFingerprintPath -Raw
+        ).Trim()
+        if ($existingFingerprint -ne $releaseInputFingerprint) {
+            throw "Version $Version already identifies different release inputs. Increment the project version."
+        }
+    }
+}
+
+$stagingRoot = Join-Path `
+    ([System.IO.Path]::GetTempPath()) `
+    "nmtputty-package-$Version-$([Guid]::NewGuid().ToString('N'))"
+$releaseRoot = Join-Path $stagingRoot 'dist'
+$portableOutput = Join-Path $releaseRoot 'nmtputty-portable-win-x64'
+$frameworkOutput = Join-Path $releaseRoot 'nmtputty-framework-dependent'
 $installerPublish = Join-Path $stagingRoot '.installer-publish'
-$installerOutput = Join-Path $stagingRoot 'nmtputty-installer-win-x64'
+$installerOutput = Join-Path $stagingRoot '.installer-output'
 $installerIcon = Join-Path `
     $repositoryRoot `
     'src\NmTputty.App\Assets\nmtputty.ico'
-$portableArchive = Join-Path $stagingRoot "nmtputty-$Version-portable-win-x64.zip"
-$manifestPath = Join-Path $stagingRoot 'SHA256SUMS.txt'
+$portableArchive = Join-Path $releaseRoot "nmtputty-$Version-portable-win-x64.zip"
+$manifestPath = Join-Path $releaseRoot 'SHA256SUMS.txt'
 
-if (Test-Path -LiteralPath $artifactRoot) {
-    throw "Package output already exists: $artifactRoot. Choose a new version or archive it first."
-}
 if (-not (Test-Path -LiteralPath $installerIcon -PathType Leaf)) {
     throw "Installer icon is missing: $installerIcon. Run scripts\build-icon.ps1."
 }
 $expectedIconHash = Get-IcoPixelHash -Path $installerIcon
 
-New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
 try {
+    New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $portableOutput -Force | Out-Null
     New-Item -ItemType Directory -Path $frameworkOutput -Force | Out-Null
     New-Item -ItemType Directory -Path $installerPublish -Force | Out-Null
@@ -337,17 +443,21 @@ try {
         -Path (Join-Path $portableOutput '*') `
         -DestinationPath $portableArchive
 
+    Get-ChildItem -LiteralPath $installerOutput -File |
+        Move-Item -Destination $releaseRoot
+
+    [System.IO.File]::WriteAllText(
+        (Join-Path $releaseRoot 'BUILD-INPUTS.sha256'),
+        "$releaseInputFingerprint`n",
+        [System.Text.UTF8Encoding]::new($false))
+
     $manifestEntries = @(
-        Get-ChildItem `
-            -LiteralPath $portableOutput, $frameworkOutput, $installerOutput `
-            -File `
-            -Recurse
-        Get-Item -LiteralPath $portableArchive
+        Get-ChildItem -LiteralPath $releaseRoot -File -Recurse
     ) |
         Sort-Object FullName |
         ForEach-Object {
             $relative = [System.IO.Path]::GetRelativePath(
-                $stagingRoot,
+                $releaseRoot,
                 $_.FullName).Replace('\', '/')
             $hash = (Get-FileHash `
                 -LiteralPath $_.FullName `
@@ -360,28 +470,54 @@ try {
         [System.Text.UTF8Encoding]::new($false))
 
     $stagedPayloads = @(
-        Get-ChildItem -LiteralPath $stagingRoot -File -Recurse |
+        Get-ChildItem -LiteralPath $releaseRoot -File -Recurse |
             Where-Object FullName -ne $manifestPath
     )
     if ($manifestEntries.Count -ne $stagedPayloads.Count) {
         throw 'Package manifest does not cover every staged payload exactly once.'
     }
 
-    Move-Item -LiteralPath $stagingRoot -Destination $artifactRoot
+    $previousDistribution = Join-Path $stagingRoot '.previous-dist'
+    $hadPreviousDistribution = Test-Path -LiteralPath $distributionRoot
+    if ($hadPreviousDistribution) {
+        Move-Item `
+            -LiteralPath $distributionRoot `
+            -Destination $previousDistribution
+    }
+
+    try {
+        Move-Item -LiteralPath $releaseRoot -Destination $distributionRoot
+    }
+    catch {
+        if ($hadPreviousDistribution -and
+            -not (Test-Path -LiteralPath $distributionRoot) -and
+            (Test-Path -LiteralPath $previousDistribution)) {
+            Move-Item `
+                -LiteralPath $previousDistribution `
+                -Destination $distributionRoot
+        }
+
+        throw
+    }
+
+    if (Test-Path -LiteralPath $previousDistribution) {
+        Remove-Item -LiteralPath $previousDistribution -Recurse -Force
+    }
+    Remove-Item -LiteralPath $stagingRoot -Recurse -Force
 
     $finalPortableExecutable = Join-Path `
-        $artifactRoot `
+        $distributionRoot `
         'nmtputty-portable-win-x64\nmtputty.exe'
     $finalFrameworkExecutable = Join-Path `
-        $artifactRoot `
+        $distributionRoot `
         'nmtputty-framework-dependent\nmtputty.exe'
     $finalInstallerExecutable = Join-Path `
-        $artifactRoot `
-        "nmtputty-installer-win-x64\$installerSetupName"
+        $distributionRoot `
+        $installerSetupName
     $finalPortableArchive = Join-Path `
-        $artifactRoot `
+        $distributionRoot `
         "nmtputty-$Version-portable-win-x64.zip"
-    $finalManifest = Join-Path $artifactRoot 'SHA256SUMS.txt'
+    $finalManifest = Join-Path $distributionRoot 'SHA256SUMS.txt'
     Get-Item -LiteralPath `
         $finalPortableExecutable, `
         $finalPortableArchive, `

@@ -3,6 +3,7 @@ using NmTputty.Core.Services;
 using NmTputty.Core.Automation;
 using NmTputty.Core.Commands;
 using NmTputty.Core.Sources;
+using NmTputty.Core.Security;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -27,7 +28,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Workspace schema 2 preserves session identity and shell state", TestWorkspaceSchema2MigrationAsync),
     ("Workspace schema 3 selects and repairs the active session", TestWorkspaceSchema3MigrationAsync),
     ("Workspace schema 4 defaults script broadcast targets safely", TestWorkspaceSchema4MigrationAsync),
-    ("Workspace schema 5 defaults connection-source provenance safely", TestWorkspaceSchema5MigrationAsync),
+    ("Workspace schema 5-8 migrations default new metadata safely", TestWorkspaceSchema5MigrationAsync),
     ("Workspace store backs up and quarantines corrupt data", TestWorkspaceRecoveryAsync),
     ("Workspace store rejects unknown same-schema fields", TestWorkspaceUnknownFieldsAsync),
     ("Workspace store repairs unsafe hotkeys", TestWorkspaceHotkeysAsync),
@@ -52,6 +53,7 @@ var scenarioGroups = new (string Name, Action Run)[]
     ("Credential providers", NmTputty.Core.Tests.CredentialProviderScenarios.RunAll),
     ("Credential automation", NmTputty.Core.Tests.CredentialAutomationScenarios.RunAll),
     ("Credential bulk update", NmTputty.Core.Tests.CredentialBulkUpdateScenarios.RunAll),
+    ("Credential cleanup", NmTputty.Core.Tests.CredentialCleanupScenarios.RunAll),
     ("Connection batch planner", NmTputty.Core.Tests.ConnectionBatchPlannerScenarios.RunAll),
     ("Connection batch executor", NmTputty.Core.Tests.ConnectionBatchExecutorScenarios.RunAll),
     ("Connection-tree move destinations", NmTputty.Core.Tests.ConnectionTreeMoveDestinationScenarios.RunAll),
@@ -513,6 +515,9 @@ static async Task TestWorkspaceStoreAsync()
             IncludeInBatch = false
         };
         expected.Profiles.Add(profile);
+        var pendingCredentialDeletion = Guid.NewGuid();
+        expected.PendingCredentialDeletionProfileIds.Add(
+            pendingCredentialDeletion);
         var openSession = new OpenSessionState
         {
             ProfileId = profile.Id,
@@ -543,6 +548,9 @@ static async Task TestWorkspaceStoreAsync()
         expected.ShellPreferences = expected.ShellPreferences with
         {
             ShowSessionNavigator = false,
+            TreeSort = SessionTreeSortPreference.Manual,
+            SortFoldersFirst = false,
+            ManualTreeItemOrder = [profile.Id],
             ToolbarCommandIds =
             [
                 ShellCommandIds.ToolsAppearance,
@@ -570,6 +578,10 @@ static async Task TestWorkspaceStoreAsync()
             actual.Profiles[0].AutoLoginDelaySeconds == 2.5,
             "Profile automatic-login preferences changed.");
         True(
+            actual.PendingCredentialDeletionProfileIds.SequenceEqual(
+                [pendingCredentialDeletion]),
+            "Pending credential cleanup was not restored.");
+        True(
             actual.Settings.FollowTerminalWindowTitle,
             "Terminal-title tracking preference changed.");
         True(
@@ -581,6 +593,9 @@ static async Task TestWorkspaceStoreAsync()
         Equal(
             expected.ShellPreferences.ToolbarCommandIds,
             actual.ShellPreferences.ToolbarCommandIds);
+        Equal(
+            expected.ShellPreferences.ManualTreeItemOrder,
+            actual.ShellPreferences.ManualTreeItemOrder);
         True(
             actual.Settings.TerminalBackendPaths.Count == 1
             && actual.Settings.TerminalBackendPaths["kitty"] == @"C:\Tools\kitty.exe",
@@ -668,6 +683,18 @@ static async Task TestWorkspaceBoundsAsync()
             tooManyProfiles.SchemaVersion == 1,
             "A rejected save changed the in-memory schema version.");
 
+        var tooManyPendingCredentialDeletions = new WorkspaceDocument
+        {
+            PendingCredentialDeletionProfileIds = Enumerable.Range(
+                    0,
+                    JsonWorkspaceStore.MaximumProfiles + 1)
+                .Select(_ => Guid.NewGuid())
+                .ToList(),
+        };
+        await ExpectInvalidDataAsync(
+            () => store.SaveAsync(tooManyPendingCredentialDeletions),
+            "An oversized credential-cleanup queue was saved.");
+
         var overlongName = new WorkspaceDocument
         {
             Folders =
@@ -709,6 +736,21 @@ static async Task TestWorkspaceBoundsAsync()
         await ExpectInvalidDataAsync(
             () => store.SaveAsync(tooManyToolbarCommands),
             "An oversized toolbar-command collection was saved.");
+
+        var tooManyManualTreeItems = new WorkspaceDocument
+        {
+            ShellPreferences = new ShellPreferences
+            {
+                ManualTreeItemOrder = Enumerable.Range(
+                        0,
+                        ShellPreferencesNormalizer.MaximumManualTreeItems + 1)
+                    .Select(_ => Guid.NewGuid())
+                    .ToArray(),
+            },
+        };
+        await ExpectInvalidDataAsync(
+            () => store.SaveAsync(tooManyManualTreeItems),
+            "An oversized manual tree-order collection was saved.");
 
         var overlongToolbarCommand = new WorkspaceDocument
         {
@@ -1451,7 +1493,86 @@ static async Task TestWorkspaceSchema5MigrationAsync()
             json.RootElement
                 .GetProperty("schemaVersion")
                 .GetInt32() == WorkspaceDocument.CurrentSchemaVersion,
-            "The migrated workspace did not write schema 6.");
+            "The migrated workspace did not write the current schema.");
+
+        await File.WriteAllTextAsync(
+            path,
+            $$"""
+            {
+              "schemaVersion": 6,
+              "profiles": [
+                {
+                  "id": "{{profileId}}",
+                  "name": "Schema 6",
+                  "host": "schema6.example.net",
+                  "protocol": "ssh",
+                  "port": 22
+                }
+              ],
+              "shellPreferences": {
+                "treeSort": "manual",
+                "sortFoldersFirst": true
+              }
+            }
+            """);
+        var schema6 = await store.LoadAsync();
+        True(
+            schema6.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion &&
+            schema6.ShellPreferences.ManualTreeItemOrder.Count == 0,
+            "Schema 6 invented a manual tree order during migration.");
+
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "schemaVersion": 7,
+              "settings": {
+                "serverTreeWidth": 280
+              },
+              "shellPreferences": {
+                "sidebarWidth": 280
+              }
+            }
+            """);
+        var schema7Default = await store.LoadAsync();
+        True(
+            schema7Default.SchemaVersion ==
+                WorkspaceDocument.CurrentSchemaVersion &&
+            schema7Default.Settings.ServerTreeWidth == 320 &&
+            schema7Default.ShellPreferences.SidebarWidth == 320,
+            "Schema 7 did not migrate the legacy default sidebar width.");
+
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "schemaVersion": 7,
+              "settings": {
+                "serverTreeWidth": 300
+              },
+              "shellPreferences": {
+                "sidebarWidth": 300
+              }
+            }
+            """);
+        var schema7Custom = await store.LoadAsync();
+        True(
+            schema7Custom.Settings.ServerTreeWidth == 300 &&
+            schema7Custom.ShellPreferences.SidebarWidth == 300,
+            "Schema 7 migration replaced a user-resized sidebar width.");
+
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "schemaVersion": 8
+            }
+            """);
+        var schema8 = await store.LoadAsync();
+        True(
+            schema8.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion &&
+            schema8.PendingCredentialDeletionProfileIds.Count == 0,
+            "Schema 8 did not default the credential cleanup queue safely.");
     }
     finally
     {

@@ -48,8 +48,12 @@ session/layout state, and schema 3 shell-preference state all migrate through
 the same normalization path. Schema 5 adds each open tab's
 `IncludeInBroadcast` choice; schema-4 and older documents use the safe `true`
 default. Schema 6 adds optional connection-source provenance to saved profiles.
-Older profiles retain no invented origin and are rewritten as schema 6 on the
-next successful save.
+Schema 7 adds a stable-ID sequence for user-controlled mixed folder/session
+tree order. Older profiles retain no invented origin, older workspaces retain
+their visible sorted order until the first drag, and every workspace is
+rewritten on the next successful save. Schema 8 raises the sidebar default
+from 280 to 320 pixels; only the exact legacy default is migrated, so a
+user-resized width remains unchanged.
 
 The WPF renderer creates nested `Grid` containers and reparents existing
 `ITerminalHost.View` instances into leaf panes. It never recreates a terminal
@@ -239,12 +243,14 @@ retaining `WindowChrome` resize hit testing, caption dragging, double-click
 maximize/restore, and edge snapping. `WindowCaptionButton` is the only caption
 command adapter. `WindowChromeBoundsManager` handles `WM_GETMINMAXINFO` in
 device pixels so a maximized borderless window uses the selected monitor's
-work area rather than covering its taskbar. It removes `WS_THICKFRAME`,
-`WS_BORDER`, `WS_DLGFRAME`, `WS_EX_DLGMODALFRAME`, `WS_EX_WINDOWEDGE`,
+work area rather than covering its taskbar. It retains `WS_THICKFRAME` solely
+as the native sizing-loop capability and removes `WS_BORDER`, `WS_DLGFRAME`,
+`WS_EX_DLGMODALFRAME`, `WS_EX_WINDOWEDGE`,
 `WS_EX_CLIENTEDGE`, and `WS_EX_STATICEDGE`, and filters later style changes so
 WPF cannot silently restore those native drawing flags. The six-pixel
 `WindowChrome` hit area remains responsible for the standard edge/corner hit
-codes. DWM non-client rendering and the optional Windows 11 border colour are
+codes, while the retained sizing style lets Windows enter its native drag
+loop. DWM non-client rendering and the optional Windows 11 border colour are
 also disabled as compositor-level defences.
 Caption buttons expose stable automation names, session tabs bind their
 automation name/help text to title/status, and fixed-size dialogs suppress
@@ -386,6 +392,11 @@ and the only assembly allowed to own HWND and Windows Registry behavior.
 1. WPF creates a dedicated child host through `HwndHost`.
 2. For a new connection, PuTTY starts with `ProcessStartInfo.ArgumentList`;
    user-controlled values are never concatenated into a shell command.
+   The adapter clones the selected saved session (or Default Settings) into a
+   uniquely named, marked temporary registry session, sets `WarnOnClose=0` only
+   on that clone, and replaces the launch's structured `-load` value. Discovery
+   deletes the clone. A later launch removes marked stale clones left by a hard
+   crash, while the user's real saved session is never modified.
 3. For an existing connection, an explicit Attach action discovers visible
    top-level PuTTY/KiTTY windows and adopts only the window selected by the
    user. Already hosted process IDs are excluded. The discovery record carries
@@ -503,6 +514,17 @@ replace the destination. Saves are serialized per store instance so overlapping
 UI operations cannot share a temporary file. Before replacement, the previous
 complete workspace is copied to `workspace.json.bak`. Passwords are not
 represented in the model.
+
+At startup `WorkspaceInstanceCoordinator` acquires a named mutex derived from
+the canonical workspace path before loading that file. A second process signals
+the primary window and exits, preventing whole-document stale writes from two
+application instances. Portable workspaces use distinct mutex identities.
+
+Schema 9 also stores only the stable profile IDs of credential deletions still
+to be completed. Tree removal and queue insertion share one save transaction.
+Successful vault deletions remove IDs in a later atomic save; provider failures
+remain queued and retry at startup. The queue contains no usernames, targets,
+or secret material.
 
 Workspace input is rejected before deserialization above 8 MiB, and a bounded
 reader preserves that limit if the file grows while it is being read. The typed
@@ -722,11 +744,16 @@ pressed keys so a held chord runs once and its matching key-up cannot leak
 after focus changes.
 
 Returning focus to a hosted terminal first repeats the HWND/PID/class
-validation. Because PuTTY owns a different UI thread, the adapter temporarily
-attaches only the NMT and selected PuTTY input queues, calls targeted
-`SetFocus`, verifies the selected HWND, and detaches the queues in `finally`.
-It never activates or raises a foreground window. The same action is available
-from the Session menu and an always-visible status-bar control.
+validation. Because PuTTY owns a different UI thread, its input queue remains
+attached only to the NMT host thread for the lifetime of the embedded HWND.
+That lets ordinary terminal clicks and targeted `SetFocus` transfer the shell's
+real keyboard queue to PuTTY; the attachment is released before detach,
+replacement, exit, or host destruction. The adapter never activates or raises
+a foreground window. Native child-click notification is deferred until WPF's
+mouse activation completes, then the adapter clears any remembered search-box
+focus, assigns logical focus to the terminal host, and targets the PuTTY HWND.
+The same action is available from the Session menu and an always-visible
+status-bar control.
 
 Bare letters, numbers, and punctuation are rejected unless combined with
 Ctrl, Alt, or Win. Duplicate bindings are rejected by the editor and repaired

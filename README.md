@@ -31,8 +31,8 @@ The first runnable vertical slice is complete:
 
 - SSH, Telnet, Rlogin, Raw, and Serial profile models
 - folders, accessible server search with direct-result and ancestor-folder
-  highlighting, drag/drop organization plus a keyboard-accessible
-  path-aware Move dialog, recursive duplication, checked-server
+  highlighting, persisted drag ordering with before/after/inside feedback plus
+  a keyboard-accessible path-aware Move dialog, recursive duplication, checked-server
   multi-connect, and recursive Connect on a selected folder
 - schema-validated server/folder copy and paste through a private clipboard
   format
@@ -79,7 +79,8 @@ The first runnable vertical slice is complete:
   transaction
 - optional tab close buttons whose visibility persists through restart;
   button and middle-click close share the same confirmation and lifecycle
-  transaction
+  transaction, while a scoped launch override suppresses PuTTY/KiTTY's
+  duplicate native warning and restores the saved setting after startup
 - discovery and explicit attachment of standalone PuTTY/KiTTY windows as
   temporary tabs through an always-visible accessible Attach action
 - PuTTY's own system menu from a dedicated session-header control, the
@@ -122,6 +123,8 @@ The first runnable vertical slice is complete:
 - bounded MTPuTTY `mtputty.xml`/exported-tree migration with a merge preview;
   credential, command-line, script, layout, and application-setting fields are
   deliberately ignored
+- an explicit top-level Import menu that distinguishes PuTTY/KiTTY registry
+  sessions, MTPuTTY XML migration, and NMT PuTTY server-tree files
 - System, Light, Dark, and validated user-defined color palettes, selectable
   from the always-visible, accessible Appearance dialog and reflected by
   exclusive checks in the View menu
@@ -214,7 +217,7 @@ script-file gap. Load accepts only strict UTF-8 with an optional UTF-8 BOM,
 preserves line endings, and enforces 1 MiB byte/character limits. Save emits
 UTF-8 without a BOM and uses a unique same-directory staging file,
 flush-before-replace, cancellation/failure preservation, and cleanup. The
-current suite now passes 28 Core scenario groups and all 30 named checks.
+current suite now passes 29 Core scenario groups and all 30 named checks.
 
 See [product status](docs/PRODUCT.md) for the full reference-feature matrix and
 [architecture](docs/ARCHITECTURE.md) for the design.
@@ -232,8 +235,9 @@ Existing MTPuTTY users should also read the
 - [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html)
   installed separately
 
-For development, install the .NET 8 SDK or a later SDK capable of targeting
-`net8.0-windows`.
+For development, install .NET SDK 9.0.316. `global.json` disables SDK roll
+forward, and every project restores through its committed `packages.lock.json`
+in locked mode while continuing to target `net8.0-windows`.
 
 ## Build and run
 
@@ -296,7 +300,7 @@ Create a self-contained portable ZIP, a smaller framework-dependent folder,
 and a per-user Windows Setup package:
 
 ```powershell
-./scripts/package.ps1 -Version 0.1.0
+./scripts/package.ps1
 ```
 
 The replaceable application-icon master is
@@ -312,18 +316,22 @@ script supplies the same icon to Setup and rejects a candidate unless the
 32-pixel icon extracted from every application publish and Setup matches that
 source ICO.
 
-Package output is written beneath `artifacts/packages/<version>` and the script
-refuses to overwrite an existing version directory. Publishing is staged until
-the portable, framework-dependent, and pinned Velopack installer variants
-validate. The completed version directory includes `SHA256SUMS.txt` for every
-Setup, update-index, package, ZIP, and application payload.
+Package output is written to `dist/`. The ready-to-run installer always has the
+stable path `dist/NmTputty-win-Setup.exe`, so a successful build replaces the
+previous distribution instead of accumulating version directories. Publishing
+is staged in the system temporary directory, and the existing `dist/` remains
+untouched unless the portable, framework-dependent, and pinned Velopack
+installer variants all validate. `dist/SHA256SUMS.txt` covers every Setup,
+update-index, package, ZIP, and application payload. The release-input identity
+also includes the pinned SDK declaration and the application/Core dependency
+locks, and packaging verifies the resolved SDK before publishing.
 
 Installer candidates are unsigned by default. A release build can supply the
 code-signing arguments without editing the script:
 
 ```powershell
 $env:NMT_VELOPACK_SIGN_PARAMS = '<signtool arguments>'
-./scripts/package.ps1 -Version 0.1.0
+./scripts/package.ps1
 ```
 
 The installer creates a Start-menu shortcut and uses per-user installed

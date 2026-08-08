@@ -24,6 +24,9 @@ internal static class MtputtyXmlImportScenarios
             "MTPuTTY XML import maps supported protocols",
             MapsSupportedProtocols),
         (
+            "MTPuTTY XML import preserves source tree order",
+            PreservesSourceTreeOrder),
+        (
             "MTPuTTY XML import reports skipped and defaulted nodes",
             ReportsSkippedAndDefaultedNodes),
         (
@@ -40,6 +43,40 @@ internal static class MtputtyXmlImportScenarios
         {
             test();
         }
+    }
+
+    private static void PreservesSourceTreeOrder()
+    {
+        var result = new MtputtyXmlImportService().Import(
+            """
+            <MTPutty>
+              <Servers>
+                <Putty>
+                  <Node Type="1">
+                    <DisplayName>Zulu</DisplayName>
+                    <ServerName>zulu.invalid</ServerName>
+                  </Node>
+                  <Node Type="1">
+                    <DisplayName>Alpha</DisplayName>
+                    <ServerName>alpha.invalid</ServerName>
+                  </Node>
+                </Putty>
+              </Servers>
+            </MTPutty>
+            """);
+
+        Equal(
+            SessionTreeSortPreference.Manual,
+            result.Workspace.ShellPreferences.TreeSort);
+        True(!result.Workspace.ShellPreferences.SortFoldersFirst);
+        var namesById = result.Workspace.Profiles.ToDictionary(
+            profile => profile.Id,
+            profile => profile.Name);
+        var orderedNames = result.Workspace.ShellPreferences
+            .ManualTreeItemOrder
+            .Select(id => namesById[id])
+            .ToArray();
+        True(orderedNames.SequenceEqual(["Zulu", "Alpha"]));
     }
 
     private static void ImportsHierarchyWithoutSecrets()

@@ -10,11 +10,20 @@ public enum TreeSearchMatchKind
     Descendant,
 }
 
+public enum TreeDropIndicator
+{
+    None,
+    Before,
+    After,
+    Inside,
+}
+
 public sealed class TreeItemViewModel : ObservableObject
 {
     private bool _isExpanded;
     private bool _isSelected;
     private bool? _isBatchSelected;
+    private TreeDropIndicator _dropIndicator;
     private readonly bool _persistExpansion;
 
     public TreeItemViewModel(
@@ -86,6 +95,12 @@ public sealed class TreeItemViewModel : ObservableObject
     {
         get => _isSelected;
         set => SetProperty(ref _isSelected, value);
+    }
+
+    public TreeDropIndicator DropIndicator
+    {
+        get => _dropIndicator;
+        set => SetProperty(ref _dropIndicator, value);
     }
 
     private static string BuildProfileDetail(ConnectionProfile profile)

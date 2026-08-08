@@ -91,6 +91,12 @@ internal static partial class Program
                 app,
                 mainWindow,
                 TimeSpan.FromMilliseconds(500));
+            evidence.QuickConnectProtocolLabels =
+                await RequireCanonicalProtocolLabelsAsync(
+                    mainWindow,
+                    app.Id,
+                    "QuickProtocolComboBox",
+                    LaunchTimeout);
 
             var add = await WaitForAutomationElementByIdAsync(
                 mainWindow,
@@ -123,6 +129,12 @@ internal static partial class Program
             evidence.AccessibleFieldNames =
                 await ReadProfileEditorFieldNamesAsync(
                     addDialog,
+                    LaunchTimeout);
+            evidence.ProfileEditorProtocolLabels =
+                await RequireCanonicalProtocolLabelsAsync(
+                    addDialog,
+                    app.Id,
+                    "ProfileProtocolComboBox",
                     LaunchTimeout);
             await PopulateProfileEditorAsync(
                 addDialog,
@@ -726,6 +738,104 @@ internal static partial class Program
             $"'{itemName}'.");
     }
 
+    private static async Task<string[]> RequireCanonicalProtocolLabelsAsync(
+        IntPtr root,
+        int applicationProcessId,
+        string comboAutomationId,
+        TimeSpan timeout)
+    {
+        string[] expected = ["SSH", "Telnet", "Rlogin", "Raw", "Serial"];
+        var combo = await WaitForAutomationElementByIdAsync(
+            root,
+            comboAutomationId,
+            ControlType.ComboBox,
+            timeout);
+        if (!combo.TryGetCurrentPattern(
+                ExpandCollapsePattern.Pattern,
+                out var expandObject) ||
+            expandObject is not ExpandCollapsePattern expand)
+        {
+            throw new InvalidOperationException(
+                $"The protocol selector '{comboAutomationId}' does not " +
+                "expose ExpandCollapse.");
+        }
+
+        if (expand.Current.ExpandCollapseState !=
+            ExpandCollapseState.Expanded)
+        {
+            expand.Expand();
+        }
+
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                var names = expected
+                    .Where(name => FindProtocolItem(
+                        combo,
+                        applicationProcessId,
+                        name) is not null)
+                    .ToArray();
+                var legacy = FindProtocolItem(
+                    combo,
+                    applicationProcessId,
+                    "Ssh");
+                if (names.SequenceEqual(expected, StringComparer.Ordinal) &&
+                    legacy is null)
+                {
+                    combo = await WaitForAutomationElementByIdAsync(
+                        root,
+                        comboAutomationId,
+                        ControlType.ComboBox,
+                        timeout);
+                    if (combo.TryGetCurrentPattern(
+                            ExpandCollapsePattern.Pattern,
+                            out expandObject) &&
+                        expandObject is ExpandCollapsePattern currentExpand &&
+                        currentExpand.Current.ExpandCollapseState ==
+                            ExpandCollapseState.Expanded)
+                    {
+                        currentExpand.Collapse();
+                    }
+
+                    return names;
+                }
+            }
+            catch (ElementNotAvailableException)
+            {
+                // Retry while the WPF ComboBox popup creates its peers.
+            }
+
+            await Task.Delay(PollInterval);
+        }
+
+        throw new TimeoutException(
+            $"The protocol selector '{comboAutomationId}' did not expose " +
+            "the canonical SSH/Telnet/Rlogin/Raw/Serial labels.");
+    }
+
+    private static AutomationElement? FindProtocolItem(
+        AutomationElement combo,
+        int applicationProcessId,
+        string name)
+    {
+        var condition = new AndCondition(
+            new PropertyCondition(
+                AutomationElement.NameProperty,
+                name),
+            new PropertyCondition(
+                AutomationElement.ControlTypeProperty,
+                ControlType.ListItem),
+            new PropertyCondition(
+                AutomationElement.ProcessIdProperty,
+                applicationProcessId));
+        return combo.FindFirst(TreeScope.Descendants, condition) ??
+            AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                condition);
+    }
+
     private static async Task<string[]> ReadProfileComboSelectionAsync(
         IntPtr dialog,
         string automationId,
@@ -1020,6 +1130,10 @@ internal sealed class ProfileCrudEvidence
     public string AddDialogHandle { get; set; } = string.Empty;
 
     public string[] AccessibleFieldNames { get; set; } = [];
+
+    public string[] QuickConnectProtocolLabels { get; set; } = [];
+
+    public string[] ProfileEditorProtocolLabels { get; set; } = [];
 
     public string[] AddBackendSelection { get; set; } = [];
 

@@ -300,9 +300,10 @@ monitor's work area. The shared template draws no outer frame, and the manager
 disables DWM non-client rendering and suppresses the optional Windows 11
 border colour without removing the invisible resize hit area; individual
 windows must not reintroduce a literal or theme-coloured outer border.
-The native manager also strips standard, thick, dialog, raised, client, and
-static edge styles. Resizing belongs to the shared `WindowChrome` hit area,
-not to a system-painted frame.
+The native manager retains the `WS_THICKFRAME` sizing capability but strips
+standard, dialog, raised, client, and static painted edge styles. Resizing
+belongs to the shared `WindowChrome` hit area and Windows sizing loop, not to a
+system-painted frame.
 
 Application-owned controls and popups must use the semantic brushes above.
 Do not introduce `SystemColors`, literal light/dark surfaces, or stock control

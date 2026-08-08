@@ -106,7 +106,7 @@ internal static partial class Program
                         ? "checked theme selection, themed window capture, and restart persistence"
                         : null,
                     options.TabClose
-                        ? "close-button visibility restart and shared close confirmation"
+                        ? "close-button visibility restart and persistent close-warning opt-out"
                         : null,
                     options.TabTones
                         ? "accessible active/inactive tab states across every theme"
@@ -4389,6 +4389,12 @@ internal sealed class TabCloseEvidence
 
     public int InitialCloseButtonCount { get; set; }
 
+    public double InitialSessionBarHeight { get; set; }
+
+    public string[] AccessibleSessionStatuses { get; set; } = [];
+
+    public int VisibleConnectedStatusTextCount { get; set; }
+
     public int HiddenCloseButtonCount { get; set; }
 
     public int RestartHiddenCloseButtonCount { get; set; }
@@ -4401,11 +4407,21 @@ internal sealed class TabCloseEvidence
 
     public bool YesClosedOnlyTarget { get; set; }
 
+    public bool CancelledOptOutWasIgnored { get; set; }
+
+    public bool ConfirmedOptOutPersisted { get; set; }
+
+    public bool SubsequentCloseSkippedPrompt { get; set; }
+
     public int ClosedProcessId { get; set; }
 
     public int RetainedProcessId { get; set; }
 
     public bool FinalShowCloseButtons { get; set; }
+
+    public bool FinalConfirmBeforeClosingSessions { get; set; }
+
+    public bool FinalConfirmQuitWithOpenSessions { get; set; }
 
     public Guid[] FinalOpenSessionIds { get; set; } = [];
 
@@ -4625,6 +4641,8 @@ internal sealed class HotkeyFocusEvidence
 
     public bool FreshTerminalProcessesOnRestart { get; set; }
 
+    public bool OwnedTerminalLaunchStayedHidden { get; set; }
+
     public List<HotkeyFocusRunEvidence> Runs { get; } = [];
 }
 
@@ -4642,9 +4660,33 @@ internal sealed class HotkeyFocusRunEvidence
 
     public string SelectedTerminalHandle { get; set; } = string.Empty;
 
+    public string SelectedTabName { get; set; } = string.Empty;
+
+    public bool OwnedTerminalStayedHiddenUntilEmbedded { get; set; }
+
+    public string VisibleTopLevelTerminalBeforeEmbedding { get; set; } =
+        string.Empty;
+
+    public string ShellFocusAfterNativeTerminalClick { get; set; } =
+        string.Empty;
+
+    public bool NativeTerminalClickRestoredFocus { get; set; }
+
+    public bool SearchLostFocusAfterTerminalClick { get; set; }
+
+    public string FocusBeforeSelectedTab { get; set; } = string.Empty;
+
+    public string FocusAfterSelectedTab { get; set; } = string.Empty;
+
+    public string ShellFocusAfterSelectedTab { get; set; } = string.Empty;
+
+    public bool SelectedTabRestoredFocus { get; set; }
+
     public string FocusBeforeCommand { get; set; } = string.Empty;
 
     public string FocusAfterCommand { get; set; } = string.Empty;
+
+    public string ShellFocusAfterCommand { get; set; } = string.Empty;
 
     public bool SelectedTerminalReceivedFocus { get; set; }
 
@@ -5033,6 +5075,9 @@ internal static class NativeMethods
 {
     public const uint DesktopAllAccess = 0x01FF;
     public const uint WmClose = 0x0010;
+    public const uint WmLeftButtonDown = 0x0201;
+    public const uint WmParentNotify = 0x0210;
+    public const uint SmtoAbortIfHung = 0x0002;
     public const long WsChild = 0x40000000;
     public const long WsCaption = 0x00C00000;
     public const int GrGdiObjects = 0;
@@ -5752,6 +5797,16 @@ internal static class NativeMethods
         uint message,
         IntPtr wParam,
         IntPtr lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr window,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam,
+        uint flags,
+        uint timeoutMilliseconds,
+        out IntPtr result);
 
     [DllImport("user32.dll")]
     public static extern int GetGuiResources(

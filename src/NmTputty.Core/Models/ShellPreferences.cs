@@ -47,7 +47,7 @@ public sealed record ShellPreferences
 
     public SidebarPlacement SidebarPlacement { get; init; } = SidebarPlacement.Left;
 
-    public double SidebarWidth { get; init; } = 280;
+    public double SidebarWidth { get; init; } = 320;
 
     public bool ShowTabCloseButtons { get; init; } = true;
 
@@ -57,6 +57,8 @@ public sealed record ShellPreferences
         SessionTreeSortPreference.NameAscending;
 
     public bool SortFoldersFirst { get; init; } = true;
+
+    public IReadOnlyList<Guid> ManualTreeItemOrder { get; init; } = [];
 
     public IReadOnlyList<Guid> ExpandedFolderIds { get; init; } = [];
 

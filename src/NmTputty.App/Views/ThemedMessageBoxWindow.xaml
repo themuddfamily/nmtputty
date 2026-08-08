@@ -15,6 +15,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer MaxHeight="440"
                       HorizontalScrollBarVisibility="Disabled"
@@ -49,8 +50,15 @@
                            TextWrapping="Wrap" />
             </Grid>
         </ScrollViewer>
+        <CheckBox x:Name="OptionCheckBox"
+                  Grid.Row="1"
+                  Margin="56,18,0,0"
+                  HorizontalAlignment="Left"
+                  VerticalAlignment="Center"
+                  AutomationProperties.AutomationId="ThemedMessageBoxOptionCheckBox"
+                  Visibility="Collapsed" />
         <StackPanel x:Name="ButtonPanel"
-                    Grid.Row="1"
+                    Grid.Row="2"
                     Margin="0,22,0,0"
                     HorizontalAlignment="Right"
                     Orientation="Horizontal" />
