@@ -54,8 +54,6 @@ public partial class SettingsWindow : Window
         CloseTabsCheck.IsChecked = Settings.CloseTabsOnNormalExit;
         CloseUnexpectedTabsCheck.IsChecked =
             Settings.CloseTabsOnUnexpectedExit;
-        FollowTerminalTitleCheck.IsChecked =
-            Settings.FollowTerminalWindowTitle;
         ReconnectAttemptsText.Text = Settings.ReconnectMaxAttempts.ToString(
             CultureInfo.CurrentCulture);
         ReconnectDelayText.Text =
@@ -201,8 +199,6 @@ public partial class SettingsWindow : Window
         Settings.CloseTabsOnNormalExit = CloseTabsCheck.IsChecked == true;
         Settings.CloseTabsOnUnexpectedExit =
             CloseUnexpectedTabsCheck.IsChecked == true;
-        Settings.FollowTerminalWindowTitle =
-            FollowTerminalTitleCheck.IsChecked == true;
         Settings.ReconnectMaxAttempts = reconnectAttempts;
         Settings.ReconnectInitialDelaySeconds = reconnectDelay;
         DialogResult = true;

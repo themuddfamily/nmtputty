@@ -1531,18 +1531,15 @@ public partial class MainWindow : Window
         };
         host.TerminalTitleChanged += (source, title) =>
         {
-            if (!_document.Settings.FollowTerminalWindowTitle ||
-                !ReferenceEquals(session.Host, source) ||
+            if (!ReferenceEquals(session.Host, source) ||
                 !Sessions.Contains(session))
             {
                 return;
             }
 
-            session.SetTrackedTitle(
-                MakeUniqueSessionTitle(title, session));
+            session.SetTerminalWindowTitle(title);
         };
-        host.SetTitleTracking(
-            _document.Settings.FollowTerminalWindowTitle);
+        host.SetTitleTracking(true);
     }
 
     private async Task HandleCoordinatedProcessExitAsync(
@@ -3419,7 +3416,6 @@ public partial class MainWindow : Window
         using var transaction = await _workspaceTransactions.EnterAsync();
         var previousSettings = _document.Settings;
         _document.Settings = settings.Settings;
-        ApplyTerminalTitleTrackingPreference();
 
         ThemeService.Apply(_document.Settings.Theme, _document.Settings.CustomTheme);
         UpdateThemeMenuChecks();
@@ -3428,7 +3424,6 @@ public partial class MainWindow : Window
         if (!await SaveWorkspaceAsync())
         {
             _document.Settings = previousSettings;
-            ApplyTerminalTitleTrackingPreference();
 
             ThemeService.Apply(
                 _document.Settings.Theme,
@@ -6519,30 +6514,6 @@ public partial class MainWindow : Window
     private string MakeUniquePersistentSessionTitle(string candidate)
     {
         return MakeUniquePersistentSessionTitle(candidate, null);
-    }
-
-    private void ApplyTerminalTitleTrackingPreference()
-    {
-        var enabled = _document.Settings.FollowTerminalWindowTitle;
-        foreach (var session in Sessions)
-        {
-            session.Host.SetTitleTracking(enabled);
-            if (!enabled)
-            {
-                session.RestorePreferredTitle();
-            }
-        }
-    }
-
-    private string MakeUniqueSessionTitle(
-        string candidate,
-        TerminalSessionViewModel? sessionToIgnore)
-    {
-        return _openSessionOperations.CreateUniqueTitle(
-            candidate,
-            Sessions
-                .Where(session => !ReferenceEquals(session, sessionToIgnore))
-                .Select(session => session.Title));
     }
 
     private string MakeUniquePersistentSessionTitle(

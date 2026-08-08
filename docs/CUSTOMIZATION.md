@@ -30,9 +30,9 @@ duplicate lifecycle, layout, import, or automation policy.
 
 `ITerminalHost` is the UI-facing host boundary. Process discovery, native
 window parenting, resize synchronization, and cleanup remain in the Windows
-adapter. Optional terminal-title tracking is also an adapter concern; the shell
-receives only bounded title-change notifications and applies its Core title
-policy before presentation.
+adapter. Terminal-title tracking is also an adapter concern; the shell receives
+only bounded title-change notifications and presents the live native title
+beneath the session's persistent display name.
 
 `ITerminalBackendAdapter` is the source-level engine boundary for external
 native-window executables. One adapter supplies a captured

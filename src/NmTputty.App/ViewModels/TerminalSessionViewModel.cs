@@ -14,6 +14,7 @@ public sealed class TerminalSessionViewModel : ObservableObject
     private TerminalLifecycleCoordinator _coordinator;
     private string _title;
     private string _preferredTitle;
+    private string _terminalWindowTitle = string.Empty;
     private string _status = "Starting";
     private bool _includeInBroadcast = true;
     private long _operationGeneration = 1;
@@ -84,7 +85,10 @@ public sealed class TerminalSessionViewModel : ObservableObject
         };
 
     public string TabAutomationHelpText =>
-        $"{TabVisualStateLabel}. {Status}";
+        string.IsNullOrWhiteSpace(TerminalWindowTitle)
+            ? $"{TabVisualStateLabel}. {Status}"
+            : $"{TabVisualStateLabel}. {Status}. " +
+              $"Terminal window title: {TerminalWindowTitle}";
 
     public string Title
     {
@@ -93,6 +97,18 @@ public sealed class TerminalSessionViewModel : ObservableObject
     }
 
     internal string PreferredTitle => _preferredTitle;
+
+    public string TerminalWindowTitle
+    {
+        get => _terminalWindowTitle;
+        private set
+        {
+            if (SetProperty(ref _terminalWindowTitle, value))
+            {
+                OnPropertyChanged(nameof(TabAutomationHelpText));
+            }
+        }
+    }
 
     public ITerminalHost Host
     {
@@ -172,10 +188,10 @@ public sealed class TerminalSessionViewModel : ObservableObject
         Title = title;
     }
 
-    internal void SetTrackedTitle(string title)
+    internal void SetTerminalWindowTitle(string title)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        Title = title;
+        TerminalWindowTitle = title;
     }
 
     internal void RestorePreferredTitle()

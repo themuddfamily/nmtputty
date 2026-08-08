@@ -90,9 +90,6 @@
             <CheckBox x:Name="CloseUnexpectedTabsCheck"
                       Margin="0,0,0,10"
                       Content="Close a tab after an unexpected exit when reconnect is off" />
-            <CheckBox x:Name="FollowTerminalTitleCheck"
-                      Margin="0,0,0,10"
-                      Content="Use the terminal window title as the tab name" />
 
             <TextBlock Margin="0,8,0,6"
                        FontWeight="SemiBold"

@@ -2566,26 +2566,32 @@ internal static class Program
             host,
             new TerminalLifecycleCoordinator(new NoOpLifecycleAdapter()));
 
-        session.SetTrackedTitle("Terminal title");
+        session.SetTerminalWindowTitle("Terminal title");
         Assert(
-            session.Title == "Terminal title" &&
-            session.PreferredTitle == "Profile title",
-            "A tracked terminal title replaced the persistent tab title.");
+            session.Title == "Profile title" &&
+            session.PreferredTitle == "Profile title" &&
+            session.TerminalWindowTitle == "Terminal title",
+            "A tracked terminal title did not remain separate from the display title.");
 
         session.SetPreferredTitle("Manual title");
         Assert(
             session.Title == "Manual title" &&
-            session.PreferredTitle == "Manual title",
-            "A manual title was not retained as the persistent tab title.");
+            session.PreferredTitle == "Manual title" &&
+            session.TerminalWindowTitle == "Terminal title",
+            "A manual title did not preserve the terminal window subtitle.");
 
-        session.SetTrackedTitle("Another terminal title");
+        session.SetTerminalWindowTitle("Another terminal title");
         session.RestorePreferredTitle();
         Assert(
             session.Title == "Manual title" &&
-            session.PreferredTitle == "Manual title",
-            "Disabling title tracking did not restore the persistent tab title.");
+            session.PreferredTitle == "Manual title" &&
+            session.TerminalWindowTitle == "Another terminal title" &&
+            session.TabAutomationHelpText.Contains(
+                "Terminal window title: Another terminal title",
+                StringComparison.Ordinal),
+            "The live terminal subtitle did not survive display-title restoration.");
         Console.WriteLine(
-            "PASS tracked terminal titles preserve the persistent tab title");
+            "PASS terminal window titles remain beneath persistent display titles");
     }
 
     private static void RunBroadcastSelectionStateTests()

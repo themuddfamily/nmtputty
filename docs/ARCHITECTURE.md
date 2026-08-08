@@ -169,7 +169,7 @@ import or clipboard objects are copied before they enter the workspace. A
 failed validation or save restores exact collection references, live-object
 configuration, and shell state before WPF rebuilds its projection. Preference
 commands likewise snapshot settings, shell state, or dock trees and reapply the
-previous theme, hotkeys, title tracking, visibility, and layout if persistence
+previous theme, hotkeys, visibility, and layout if persistence
 fails. Executable selection uses the same awaited save boundary: a failed save
 restores the prior settings while the explicitly selected path may still serve
 the current launch. The save boundary also restores the prior shell snapshot if
