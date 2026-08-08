@@ -1635,13 +1635,29 @@ internal static class Program
                     invalidPuttySettings,
                     putty) is null,
                 "An invalid explicit PuTTY path silently fell back to another installation.");
-            invalidPuttySettings.PuttyPath = string.Empty;
-            invalidPuttySettings.TerminalBackendPaths.Clear();
-            Assert(
-                TerminalExecutableResolver.Find(
-                    invalidPuttySettings,
-                    putty) is not null,
-                "An empty PuTTY path did not permit normal auto-discovery.");
+            var originalExecutableSearchPath =
+                Environment.GetEnvironmentVariable("PATH");
+            try
+            {
+                Environment.SetEnvironmentVariable(
+                    "PATH",
+                    string.IsNullOrWhiteSpace(originalExecutableSearchPath)
+                        ? temporaryDirectory
+                        : $"{temporaryDirectory}{Path.PathSeparator}{originalExecutableSearchPath}");
+                invalidPuttySettings.PuttyPath = string.Empty;
+                invalidPuttySettings.TerminalBackendPaths.Clear();
+                Assert(
+                    TerminalExecutableResolver.Find(
+                        invalidPuttySettings,
+                        putty) is not null,
+                    "An empty PuTTY path did not permit normal auto-discovery.");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(
+                    "PATH",
+                    originalExecutableSearchPath);
+            }
             Console.WriteLine(
                 "PASS explicit invalid PuTTY paths do not silently fall back");
             Console.WriteLine(
