@@ -358,13 +358,14 @@ internal static partial class Program
         IntPtr mainWindow,
         TimeSpan timeout)
     {
-        var openButton = await WaitForAutomationElementAsync(
+        // Appearance is reached from the command palette (or Ctrl+Shift+,).
+        await RunCommandPaletteCommandAsync(
+            desktop,
+            applicationProcessId,
             mainWindow,
-            "Application appearance",
-            ControlType.Button,
-            timeout,
-            element => element.Current.IsEnabled);
-        InvokeAutomationElement(openButton);
+            "appearance settings",
+            "2 matching commands",
+            "Open appearance settings");
 
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)

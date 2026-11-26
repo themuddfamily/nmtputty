@@ -117,7 +117,7 @@ internal static partial class Program
                 controls.Result.Current.Name;
             evidence.InitialSelection =
                 ReadSelectedAutomationItemNames(controls.List);
-            if (evidence.InitialResultText != "36 matching commands")
+            if (evidence.InitialResultText != "38 matching commands")
             {
                 throw new InvalidOperationException(
                     "The command palette did not expose the complete " +
@@ -301,6 +301,35 @@ internal static partial class Program
         }
 
         return evidence;
+    }
+
+    // Runs one palette command; used for actions that no longer have a
+    // dedicated toolbar or status-bar button.
+    internal static async Task RunCommandPaletteCommandAsync(
+        IntPtr desktop,
+        int applicationProcessId,
+        IntPtr mainWindow,
+        string query,
+        string expectedResult,
+        string commandName)
+    {
+        var palette = await OpenCommandPaletteAsync(
+            desktop,
+            applicationProcessId,
+            mainWindow,
+            LaunchTimeout);
+        await SetCommandPaletteSearchAsync(palette, query, LaunchTimeout);
+        var state = await WaitForCommandPaletteStateAsync(
+            palette,
+            expectedResult,
+            commandName,
+            runEnabled: true,
+            LaunchTimeout);
+        InvokeAutomationElement(state.Run);
+        await WaitForConditionAsync(
+            () => !NativeMethods.IsWindow(palette),
+            LaunchTimeout,
+            $"The command palette did not close after running {commandName}.");
     }
 
     private static async Task<IntPtr> OpenCommandPaletteAsync(

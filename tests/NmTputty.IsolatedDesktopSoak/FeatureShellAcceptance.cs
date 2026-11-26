@@ -11,14 +11,14 @@ internal static partial class Program
     private static async Task ExerciseFeatureShellUiAsync(IntPtr desktop, int processId, IntPtr mainWindow, string workspacePath)
     {
         Console.WriteLine("VERIFY persistent Start page");
-        InvokeAutomationElement(await WaitForAutomationElementByIdAsync(mainWindow, "StartPageButton", ControlType.Button, LaunchTimeout));
+        await RunCommandPaletteCommandAsync(desktop, processId, mainWindow, "start page", "1 matching command", "Open Start page");
         var resume = await WaitForAutomationElementByIdAsync(mainWindow, "ResumeSessionsButton", ControlType.Button, LaunchTimeout);
         if (resume.Current.IsOffscreen) throw new InvalidOperationException("The persistent Start page was not displayed with sessions open.");
         await WaitForWorkspaceFeatureAsync(workspacePath, document => document.RecentConnections.Count == 2, "Recent connections were not saved.");
         InvokeAutomationElement(resume);
 
         Console.WriteLine("VERIFY open-session filter and switch");
-        InvokeAutomationElement(await WaitForAutomationElementByIdAsync(mainWindow, "OpenSessionsButton", ControlType.Button, LaunchTimeout));
+        await RunCommandPaletteCommandAsync(desktop, processId, mainWindow, "find open session", "1 matching command", "Find open session");
         await SetAutomationValueByIdAsync(mainWindow, "FilterText", "Alpha", LaunchTimeout);
         await WaitForAutomationNameByIdAsync(mainWindow, "ResultText", "1 matching session(s). Double-click or press Enter to switch.", LaunchTimeout);
         InvokeAutomationElement(await WaitForAutomationElementAsync(mainWindow, "Switch to selected session", ControlType.Button, LaunchTimeout));

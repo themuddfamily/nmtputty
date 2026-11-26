@@ -7,7 +7,7 @@ internal static partial class Program
     private static async Task ExerciseHelpUpdateDialogsAsync(IntPtr desktop, int processId, IntPtr mainWindow)
     {
         Console.WriteLine("VERIFY in-app help and update-check dialogs");
-        InvokeAutomationElement(await WaitForAutomationElementByIdAsync(mainWindow, "StartPageButton", ControlType.Button, LaunchTimeout));
+        await RunCommandPaletteCommandAsync(desktop, processId, mainWindow, "start page", "1 matching command", "Open Start page");
         foreach (var (buttonId, title) in new[]
         {
             ("StartGuideButton", "Getting started"),

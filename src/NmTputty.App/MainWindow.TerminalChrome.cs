@@ -92,6 +92,23 @@ public partial class MainWindow
                 () => _ = ToggleSendBarAsync(),
                 shortcut: HotkeyLabel(HotkeyAction.FocusQuickSend),
                 changesPersistedState: true),
+            RegisterShellCommand(
+                ShellCommandIds.ViewStartPage,
+                "Open Start page",
+                "View",
+                "Show the Start page with recent connections.",
+                "home welcome recent history getting started",
+                () => StartPage_Click(this, new RoutedEventArgs()),
+                shortcut: HotkeyLabel(HotkeyAction.StartPage)),
+            RegisterShellCommand(
+                ShellCommandIds.SessionFind,
+                "Find open session",
+                "Session",
+                "Search the open terminal sessions and switch to one.",
+                "search switch filter tabs pane",
+                () => OpenSessions_Click(this, new RoutedEventArgs()),
+                shortcut: HotkeyLabel(HotkeyAction.FindSession),
+                changesPersistedState: true),
         ];
     }
 

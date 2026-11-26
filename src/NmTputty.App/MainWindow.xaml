@@ -705,7 +705,6 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
@@ -853,13 +852,6 @@
                         </Grid>
                     </Border>
                 </Popup>
-
-                <StackPanel Grid.Column="3"
-                            Margin="{StaticResource GapLeft2}"
-                            Orientation="Horizontal">
-                    <Button x:Name="StartPageButton" Content="Start" Click="StartPage_Click" Margin="{StaticResource GapRight2}" AutomationProperties.Name="Open Start page" />
-                    <Button x:Name="OpenSessionsButton" Content="Sessions…" Click="OpenSessions_Click" AutomationProperties.Name="Find open sessions" />
-                </StackPanel>
             </Grid>
         </Border>
 
@@ -920,16 +912,6 @@
                         Click="Hotkeys_Click">
                     <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE765;" />
-                </Button>
-            </StatusBarItem>
-            <StatusBarItem ToolTip="Application appearance (Ctrl+Shift+,)">
-                <Button Style="{StaticResource IconButtonSmallStyle}"
-                        x:Name="StatusAppearanceButton"
-                        AutomationProperties.Name="Application appearance"
-                        AutomationProperties.HelpText="Open appearance settings. Shortcut Control+Shift+comma."
-                        Click="ShellSettings_Click">
-                    <TextBlock Style="{StaticResource IconGlyph}"
-                               Text="&#xE713;" />
                 </Button>
             </StatusBarItem>
         </StatusBar>
@@ -1161,10 +1143,6 @@
                                     Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     Orientation="Horizontal">
-                            <Button Margin="0,0,8,0"
-                                       VerticalAlignment="Center"
-                                       Content="Sessions…" Click="OpenSessions_Click"
-                                       AutomationProperties.Name="Search and switch open sessions" />
                             <ComboBox x:Name="SessionNavigator"
                                       Width="236"
                                       Height="28"

@@ -14,6 +14,39 @@ internal static class TerminalChromeScenarios
     {
         CompactToolbar(main);
         SendBar(main);
+        NoDuplicateEntryPoints(main);
+    }
+
+    private static void NoDuplicateEntryPoints(MainWindow main)
+    {
+        foreach (var removed in new[] { "StartPageButton", "OpenSessionsButton", "StatusAppearanceButton" })
+        {
+            Check(main.FindName(removed) is null, $"{removed} is still a duplicate entry point.");
+        }
+
+        Check(FindButtonByContent(main.SessionNavigatorPanel, "Sessions…") is null,
+            "The session navigator still has a Sessions… button.");
+        Check(main.FindName("CommandPaletteAccessButton") is not null ||
+              FindByAutomationId(main, "CommandPaletteAccessButton") is not null,
+            "The status bar lost its command palette button.");
+        var ids = CommandIds(main);
+        foreach (var id in new[] { ShellCommandIds.ViewStartPage, ShellCommandIds.SessionFind, ShellCommandIds.ToolsAppearance, ShellCommandIds.ToolsSettings })
+        {
+            Check(ids.Contains(id), $"Removed button action {id} is not reachable from the command palette.");
+        }
+
+        Console.WriteLine("PASS removed duplicate buttons stay reachable from the command palette");
+    }
+
+    private static Button? FindButtonByContent(DependencyObject root, string content)
+    {
+        if (root is Button { Content: string text } button && text == content) return button;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (FindButtonByContent(child, content) is { } match) return match;
+        }
+
+        return null;
     }
 
     private static void CompactToolbar(MainWindow main)

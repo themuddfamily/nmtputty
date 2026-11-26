@@ -45,6 +45,8 @@ public static class ShellCommandIds
 
     // Terminal-area chrome: the send bar and start page.
     public const string ViewToggleSendBar = "view.toggle-send-bar";
+    public const string ViewStartPage = "view.start-page";
+    public const string SessionFind = "session.find";
 }
 
 public static class ToolbarCommandDefaults
