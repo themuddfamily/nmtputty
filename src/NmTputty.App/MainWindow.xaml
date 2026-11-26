@@ -1295,40 +1295,123 @@
                       DragLeave="TerminalSurface_DragLeave"
                       Drop="TerminalSurface_Drop">
                     <Grid x:Name="EmptyState"
-                          Background="{DynamicResource WindowBrush}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="32" MaxWidth="900">
+                          Background="{DynamicResource WindowBrush}"
+                          SizeChanged="EmptyState_SizeChanged">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="StartPageContent"
+                                        Margin="{StaticResource Inset6}"
+                                        MaxWidth="720"
+                                        HorizontalAlignment="Stretch">
+                                <StackPanel.Resources>
+                                    <Style x:Key="StartFooterLinkStyle"
+                                           TargetType="{x:Type Button}"
+                                           BasedOn="{StaticResource {x:Type Button}}">
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="BorderThickness" Value="0" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                        <Setter Property="Padding" Value="4,2" />
+                                        <Setter Property="MinHeight" Value="0" />
+                                        <Setter Property="Margin" Value="0,0,12,0" />
+                                        <Setter Property="Cursor" Value="Hand" />
+                                    </Style>
+                                </StackPanel.Resources>
                                 <TextBlock Style="{StaticResource TextDisplay}" Text="NMT PuTTY" />
-                                <TextBlock x:Name="StartSessionCount" Margin="0,8,0,18" />
-                                <WrapPanel>
-                                    <Button Content="Add a server" Click="AddServer_Click" Margin="0,0,8,8" />
-                                    <Button Content="Quick connect" Click="FocusQuickConnect_Click" Margin="0,0,8,8" />
-                                    <Button Content="Find open session…" Click="OpenSessions_Click" Margin="0,0,8,8" />
-                                    <Button x:Name="ResumeSessionsButton" Content="Return to terminals" Click="ResumeSessions_Click" Margin="0,0,8,8" />
-                                    <Button x:Name="StartGuideButton" Content="Getting started…" Click="GettingStarted_Click" Margin="0,0,8,8" />
-                                    <Button x:Name="StartFaqButton" Content="FAQ…" Click="FrequentlyAskedQuestions_Click" Margin="0,0,8,8" />
-                                    <Button x:Name="StartUpdateButton" Content="Check for updates…" Click="CheckUpdates_Click" Margin="0,0,8,8" />
+                                <TextBlock x:Name="StartSessionCount"
+                                           Style="{StaticResource TextBody}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Margin="0,4,0,16"
+                                           TextWrapping="Wrap" />
+                                <WrapPanel x:Name="StartPrimaryActions"
+                                           AutomationProperties.Name="Start actions">
+                                    <Button x:Name="StartAddServerButton"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            Content="Add a server"
+                                            Click="AddServer_Click"
+                                            Margin="0,0,8,8"
+                                            AutomationProperties.HelpText="Create a saved connection profile." />
+                                    <Button x:Name="StartQuickConnectButton"
+                                            Content="Quick connect"
+                                            Click="FocusQuickConnect_Click"
+                                            Margin="0,0,8,8"
+                                            AutomationProperties.HelpText="Open an unsaved connection to a host." />
+                                    <Button x:Name="ResumeSessionsButton"
+                                            Content="Return to terminals"
+                                            Click="ResumeSessions_Click"
+                                            Margin="0,0,8,8" />
                                 </WrapPanel>
-                                <DockPanel Margin="0,20,0,10">
-                                    <Button DockPanel.Dock="Right" Content="Clear history" Click="ClearRecentConnections_Click" />
-                                    <TextBlock Style="{StaticResource TextSubtitle}" Text="Recent connections" VerticalAlignment="Center" />
+
+                                <DockPanel Margin="0,20,0,4">
+                                    <Button DockPanel.Dock="Right"
+                                            x:Name="ClearRecentConnectionsButton"
+                                            Style="{StaticResource StartFooterLinkStyle}"
+                                            Margin="0"
+                                            Content="Clear history"
+                                            Click="ClearRecentConnections_Click" />
+                                    <TextBlock Style="{StaticResource TextTitle}"
+                                               Text="Recent connections"
+                                               VerticalAlignment="Center" />
                                 </DockPanel>
-                                <TextBlock Text="Choose a recent connection to reopen it, or double-click a saved server in the tree." TextWrapping="Wrap" Margin="0,0,0,12" />
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="Choose a recent connection to reopen it, or double-click a saved server in the tree."
+                                           TextWrapping="Wrap"
+                                           Margin="{StaticResource GapBottom2}" />
+                                <TextBlock x:Name="RecentConnectionsEmptyText"
+                                           Style="{StaticResource TextBody}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Margin="0,4,0,8"
+                                           TextWrapping="Wrap"
+                                           Text="No recent connections yet. Servers you open appear here." />
                                 <ItemsControl x:Name="RecentConnectionsList" AutomationProperties.Name="Recent connections">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Click="RecentConnection_Click" HorizontalContentAlignment="Stretch" Margin="0,0,0,6">
+                                            <Button Click="RecentConnection_Click"
+                                                    HorizontalContentAlignment="Stretch"
+                                                    Padding="12,8"
+                                                    Margin="0,0,0,6"
+                                                    AutomationProperties.Name="{Binding Name}"
+                                                    AutomationProperties.HelpText="{Binding Endpoint}">
                                                 <DockPanel>
-                                                    <TextBlock Text="{Binding ConnectedAt, StringFormat={}{0:g}}" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                    <TextBlock Style="{StaticResource TextCaption}"
+                                                               Foreground="{DynamicResource MutedTextBrush}"
+                                                               Text="{Binding ConnectedAt, StringFormat={}{0:g}}"
+                                                               DockPanel.Dock="Right"
+                                                               Margin="12,0,0,0"
+                                                               VerticalAlignment="Center" />
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                        <TextBlock Text="{Binding Endpoint}" Foreground="{DynamicResource MutedTextBrush}" />
+                                                        <TextBlock Style="{StaticResource TextBodyStrong}"
+                                                                   Text="{Binding Name}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Style="{StaticResource TextCaption}"
+                                                                   Text="{Binding Endpoint}"
+                                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                                   TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Button>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <Border Margin="0,20,0,8"
+                                        Height="1"
+                                        Background="{DynamicResource BorderBrush}" />
+                                <WrapPanel x:Name="StartFooterLinks"
+                                           AutomationProperties.Name="Help and updates">
+                                    <Button x:Name="StartGuideButton"
+                                            Style="{StaticResource StartFooterLinkStyle}"
+                                            Content="Getting started"
+                                            Click="GettingStarted_Click" />
+                                    <Button x:Name="StartFaqButton"
+                                            Style="{StaticResource StartFooterLinkStyle}"
+                                            Content="FAQ"
+                                            Click="FrequentlyAskedQuestions_Click" />
+                                    <Button x:Name="StartUpdateButton"
+                                            Style="{StaticResource StartFooterLinkStyle}"
+                                            Content="Check for updates"
+                                            Click="CheckUpdates_Click" />
+                                </WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>

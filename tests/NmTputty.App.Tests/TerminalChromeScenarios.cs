@@ -17,6 +17,36 @@ internal static class TerminalChromeScenarios
         NoDuplicateEntryPoints(main);
         ContextualTabActions(main);
         SpecialKeys(main);
+        LeanStartPage(main);
+    }
+
+    private static void LeanStartPage(MainWindow main)
+    {
+        var content = main.StartPageContent;
+        Check(double.IsNaN(content.Width) && content.MaxWidth <= 900,
+            "The Start page uses a fixed width instead of a maximum width.");
+        Check(ReferenceEquals(main.StartAddServerButton.Style, main.FindResource("AccentButtonStyle")),
+            "Add a server is not the primary (accent) Start action.");
+        var primary = main.StartPrimaryActions.Children.OfType<FrameworkElement>().Select(child => child.Name).ToArray();
+        Check(primary.SequenceEqual(["StartAddServerButton", "StartQuickConnectButton", "ResumeSessionsButton"]),
+            $"Start actions are not primary-first: {string.Join(",", primary)}.");
+        var footer = main.StartFooterLinks.Children.OfType<FrameworkElement>().Select(child => child.Name).ToArray();
+        Check(footer.SequenceEqual(["StartGuideButton", "StartFaqButton", "StartUpdateButton"]),
+            "Getting started, FAQ and updates are not in the Start page footer.");
+        Check(main.RecentConnectionsEmptyText.Visibility == Visibility.Visible && main.ResumeSessionsButton.Visibility != Visibility.Visible,
+            "An empty Start page does not explain recent connections or still offers Return to terminals.");
+
+        main.StartQuickConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Idle(main);
+        Check(main.QuickConnectPopup.IsOpen, "Start page Quick connect did not open the Quick connect flyout.");
+        main.QuickConnectPopup.IsOpen = false;
+
+        var narrow = typeof(MainWindow).GetMethod("ApplyStartPageMargin", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        narrow.Invoke(main, [400d]);
+        Check(content.Margin.Left == 16, "The Start page keeps wide margins at narrow widths.");
+        narrow.Invoke(main, [1000d]);
+        Check(content.Margin.Left == 24, "The Start page lost its wide margins.");
+        Console.WriteLine("PASS the Start page is responsive with primary actions, recents and a help footer");
     }
 
     private static void SpecialKeys(MainWindow main)

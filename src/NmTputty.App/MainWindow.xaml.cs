@@ -5780,6 +5780,7 @@ public partial class MainWindow : Window
         RecentConnectionsList.ItemsSource = _document.RecentConnections.ToArray();
         StartSessionCount.Text = $"{Sessions.Count} open session(s) · {_document.Profiles.Count} saved server(s)";
         ResumeSessionsButton.Visibility = Sessions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshStartPageLayout();
     }
 
     private void StartPage_Click(object sender, RoutedEventArgs e)
