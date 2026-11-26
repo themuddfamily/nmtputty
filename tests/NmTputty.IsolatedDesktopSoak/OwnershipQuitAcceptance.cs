@@ -265,6 +265,8 @@ internal static partial class Program
             externalTitle,
             LaunchTimeout);
         await SendSelectedEnterAsync(
+            desktop,
+            app.Id,
             mainWindow,
             externalTitle,
             LaunchTimeout);
@@ -313,6 +315,8 @@ internal static partial class Program
             LaunchTimeout,
             "The explicitly detached terminal could not be reattached.");
         await SendSelectedEnterAsync(
+            desktop,
+            app.Id,
             mainWindow,
             externalTitle,
             LaunchTimeout);
@@ -823,6 +827,7 @@ internal static partial class Program
             {
                 ShowStartPage = false,
                 ShowToolbar = true,
+                ShowSendBar = true,
                 ShowMainMenu = true,
                 ShowSessionNavigator = false,
                 ShowSidebar = false,
@@ -1043,16 +1048,13 @@ internal static partial class Program
     }
 
     private static async Task SendSelectedEnterAsync(
+        IntPtr desktop,
+        int processId,
         IntPtr mainWindow,
         string selectedTitle,
         TimeSpan timeout)
     {
-        var send = await WaitForAutomationElementByIdAsync(
-            mainWindow,
-            "SendSelectedKeyButton",
-            ControlType.Button,
-            timeout);
-        InvokeAutomationElement(send);
+        await SendKeypadKeyAsync(desktop, processId, mainWindow, "Enter");
         await WaitForAutomationNameByIdAsync(
             mainWindow,
             "ApplicationStatusText",

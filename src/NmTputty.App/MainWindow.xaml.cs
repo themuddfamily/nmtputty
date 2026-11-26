@@ -200,16 +200,7 @@ public partial class MainWindow : Window
         _sessionsToolPane.ApplicationFocusChanged += element => _lastApplicationFocus = element;
         _serverToolPane.ApplicationFocusChanged += element => _lastApplicationFocus = element;
         Closed += (_, _) => _sessionsPane.Dispose();
-        QuickSendText.ItemsSource = Enum.GetValues<TerminalAutomationKey>()
-            .Select(TerminalAutomationKeys.DisplayName).ToArray();
-        foreach (var key in Enum.GetValues<TerminalAutomationKey>().Where(key => key >= TerminalAutomationKey.CtrlA))
-        {
-            SendKeySelector.Items.Add(new ComboBoxItem
-            {
-                Content = TerminalAutomationKeys.DisplayName(key),
-                Tag = key.ToString(),
-            });
-        }
+        InitializeQuickSendKeys();
         BuildImportMenu();
         DataContext = this;
         _automationSink = new TerminalAutomationSink(
@@ -2485,7 +2476,12 @@ public partial class MainWindow : Window
 
     private async void QuickSend_Click(object sender, RoutedEventArgs e)
     {
-        if (_quickSendCancellation is not null || _closing || string.IsNullOrEmpty(QuickSendText.Text))
+        await RunQuickSendAsync(QuickSendText.Text);
+    }
+
+    private async Task RunQuickSendAsync(string text)
+    {
+        if (_quickSendCancellation is not null || _closing || string.IsNullOrEmpty(text))
         {
             return;
         }
@@ -2503,7 +2499,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var plan = QuickSendPlan.Create(QuickSendText.Text, _scriptCompiler);
+            var plan = QuickSendPlan.Create(text, _scriptCompiler);
             using var cancellation = new CancellationTokenSource();
             _quickSendCancellation = cancellation;
             QuickSendButton.IsEnabled = false;
@@ -2614,17 +2610,6 @@ public partial class MainWindow : Window
             "How do I restore sessions?\nEnable session restoration in Settings before quitting.");
 
     private void ShowHelp(string title, string text) => new HelpWindow(title, text) { Owner = this }.ShowDialog();
-
-    private async void SendSelectedKey_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        if (SendKeySelector.SelectedItem is
-            ComboBoxItem { Tag: string keyName })
-        {
-            await SendKeyToSelectedSessionAsync(keyName);
-        }
-    }
 
     private async Task SendKeyToSelectedSessionAsync(string keyName)
     {
@@ -4708,8 +4693,6 @@ public partial class MainWindow : Window
         FocusTerminalAccessButton.IsEnabled = canFocusTerminal;
         RenameSessionMenu.IsEnabled = selected is not null;
         SessionActionsButton.IsEnabled = selected is not null;
-        SendKeySelector.IsEnabled = canSendKey;
-        SendSelectedKeyButton.IsEnabled = canSendKey;
         PuttySystemMenu.IsEnabled = canShowNativeMenu;
         TerminalSettingsMenu.IsEnabled = canChangeNativeSettings;
         DetachSessionMenu.IsEnabled = canDetach;

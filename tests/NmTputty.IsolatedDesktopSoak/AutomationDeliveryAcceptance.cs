@@ -380,34 +380,22 @@ internal static partial class Program
                 ControlType.ListItem,
                 LaunchTimeout);
             SelectAutomationElement(betaTab);
-            var keySelector = await WaitForAutomationElementByIdAsync(
+            var keypad = await WaitForAutomationElementByIdAsync(
                 mainWindow,
-                "SendKeySelector",
-                ControlType.ComboBox,
-                LaunchTimeout);
-            evidence.KeySelectorName = keySelector.Current.Name;
-            evidence.KeySelectorHelpText = keySelector.Current.HelpText;
-            var sendKey = await WaitForAutomationElementByIdAsync(
-                mainWindow,
-                "SendSelectedKeyButton",
+                "QuickSendKeysButton",
                 ControlType.Button,
                 LaunchTimeout);
-            evidence.SendKeyButtonName = sendKey.Current.Name;
-            evidence.SendKeyButtonHelpText = sendKey.Current.HelpText;
+            evidence.KeySelectorName = keypad.Current.Name;
+            evidence.KeySelectorHelpText = keypad.Current.HelpText;
+            evidence.SendKeyButtonName = keypad.Current.Name;
+            evidence.SendKeyButtonHelpText = keypad.Current.HelpText;
             foreach (var keyName in DirectKeyNames)
             {
-                await SelectAutomationComboItemAsync(
-                    mainWindow,
+                await SendKeypadKeyAsync(
+                    desktop,
                     app.Id,
-                    "SendKeySelector",
-                    keyName,
-                    LaunchTimeout);
-                sendKey = await WaitForAutomationElementByIdAsync(
                     mainWindow,
-                    "SendSelectedKeyButton",
-                    ControlType.Button,
-                    LaunchTimeout);
-                InvokeAutomationElement(sendKey);
+                    keyName);
                 await WaitForAutomationNameByIdAsync(
                     mainWindow,
                     "ApplicationStatusText",

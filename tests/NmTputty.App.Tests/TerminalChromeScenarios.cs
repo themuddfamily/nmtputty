@@ -16,6 +16,58 @@ internal static class TerminalChromeScenarios
         SendBar(main);
         NoDuplicateEntryPoints(main);
         ContextualTabActions(main);
+        SpecialKeys(main);
+    }
+
+    private static void SpecialKeys(MainWindow main)
+    {
+        Check(main.FindName("SendKeySelector") is null && main.FindName("SendSelectedKeyButton") is null,
+            "The session header still has the special-key selector.");
+        Pump(main.SetSendBarVisibleAsync(true));
+        Idle(main);
+        try
+        {
+            Check(main.QuickSendHint.Visibility == Visibility.Visible &&
+                  main.QuickSendHint.Text.Contains("Ctrl+C", StringComparison.Ordinal),
+                "The empty Send input does not hint at named keys.");
+            var groups = main.QuickSendKeypad.Children.OfType<WrapPanel>().ToArray();
+            Check(groups.Length == 4 &&
+                  groups.Sum(group => group.Children.Count) == Enum.GetValues<NmTputty.Core.Automation.TerminalAutomationKey>().Length &&
+                  FindByAutomationId(main.QuickSendKeypad, "SendKey.CtrlC") is Button,
+                "The keypad does not list every named key in four groups.");
+
+            main.QuickSendText.Text = "esc";
+            Idle(main);
+            Check(main.QuickSendSuggestions.SequenceEqual(["Escape"]) &&
+                  main.QuickSendHint.Visibility == Visibility.Collapsed,
+                $"Typing a key-like token did not suggest the matching key: [{string.Join(",", main.QuickSendSuggestions)}].");
+            main.QuickSendText.Text = "ls -la";
+            Idle(main);
+            Check(main.QuickSendSuggestions.Count == 0, "Ordinary command text suggested keys.");
+            main.QuickSendText.Text = string.Empty;
+
+            var beta = TerminalChromeFakes.Session("Beta", out _);
+            main.Sessions.Add(beta);
+            try
+            {
+                main.SessionStrip.SelectedItem = beta;
+                Idle(main);
+                Pump(main.SendQuickSendKeyAsync(NmTputty.Core.Automation.TerminalAutomationKey.Escape));
+                Check(main.StatusText.Text.Contains("Beta", StringComparison.Ordinal),
+                    "A keypad key was not sent to the selected session.");
+            }
+            finally
+            {
+                main.Sessions.Remove(beta);
+                Idle(main);
+            }
+        }
+        finally
+        {
+            Pump(main.SetSendBarVisibleAsync(false));
+        }
+
+        Console.WriteLine("PASS the Send bar hints, suggests and offers a grouped keypad for named keys");
     }
 
     private static readonly string[] TabMenuIds =
