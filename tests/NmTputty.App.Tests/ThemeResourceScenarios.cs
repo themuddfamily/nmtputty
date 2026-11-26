@@ -1,6 +1,7 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Shapes;
+using Ellipse = System.Windows.Shapes.Ellipse;
 using NmTputty.App.Services;
 using NmTputty.App.Views;
 using NmTputty.Core.Models;
@@ -87,6 +88,7 @@ internal static class ThemeResourceScenarios
 
     public static void RunWindows()
     {
+        RunNoHardcodedColours();
         var editor = new ThemeEditorWindow(new ThemePalette());
         Check(editor.Rows.Count == 19, "The theme editor does not expose every palette token.");
         editor.Close();
@@ -97,8 +99,52 @@ internal static class ThemeResourceScenarios
             MessageBoxImage.Warning,
             MessageBoxResult.OK,
             MessageBoxOptions.None);
+        var defaultButton = message.ButtonPanel.Children
+            .OfType<System.Windows.Controls.Button>()
+            .Single(button => button.IsDefault);
+        Check(
+            ReferenceEquals(defaultButton.Style, Application.Current.FindResource("AccentButtonStyle")),
+            "The message-box default button is not the accent button.");
         message.Close();
         Console.WriteLine("PASS themed dialogs resolve every shared resource");
+    }
+
+    /// <summary>
+    /// Colours belong to palette tokens: no XAML outside Themes/Brushes.xaml
+    /// may hardcode a hex or named colour.
+    /// </summary>
+    public static void RunNoHardcodedColours()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "nmtputty.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory is null)
+        {
+            Console.WriteLine("SKIP hardcoded colour scan: source tree not found");
+            return;
+        }
+
+        var appRoot = Path.Combine(directory.FullName, "src", "NmTputty.App");
+        var literal = new System.Text.RegularExpressions.Regex(
+            "(?:Background|Foreground|Fill|Stroke|BorderBrush|Color|CaretBrush|Value)=\"" +
+            "(?:#[0-9A-Fa-f]{3,8}|White|Black|Red|Green|Blue|Gray|Grey|Yellow|Orange|Silver)\"");
+        var offenders = Directory
+            .EnumerateFiles(appRoot, "*.xaml", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) &&
+                !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) &&
+                !path.EndsWith(Path.Combine("Themes", "Brushes.xaml"), StringComparison.OrdinalIgnoreCase))
+            .SelectMany(path => File.ReadLines(path)
+                .Select((line, index) => (path, line, index))
+                .Where(item => literal.IsMatch(item.line))
+                .Select(item => $"{Path.GetRelativePath(appRoot, item.path)}:{item.index + 1}"))
+            .ToArray();
+        Check(
+            offenders.Length == 0,
+            "Hardcoded colours found; use a palette brush token: " + string.Join(", ", offenders));
+        Console.WriteLine("PASS application XAML uses palette tokens instead of literal colours");
     }
 
     private static string BrushColor(Application application, string key)

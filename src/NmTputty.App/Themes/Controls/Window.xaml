@@ -41,7 +41,7 @@
                             <Setter TargetName="CaptionButtonSurface"
                                     Property="Background"
                                     Value="{DynamicResource DangerBrush}" />
-                            <Setter Property="Foreground" Value="White" />
+                            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
                         </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -105,7 +105,7 @@
                                                    VerticalAlignment="Center"
                                                    FontSize="12"
                                                    FontWeight="Bold"
-                                                   Foreground="White"
+                                                   Foreground="{DynamicResource OnAccentBrush}"
                                                    Text="N" />
                                     </Border>
                                     <TextBlock Grid.Column="1"

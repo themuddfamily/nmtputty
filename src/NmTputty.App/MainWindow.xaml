@@ -743,9 +743,7 @@
                             AutomationProperties.AutomationId="QuickConnectButton"
                             AutomationProperties.Name="Open quick connection"
                             AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
-                            Background="{DynamicResource AccentBrush}"
-                            Foreground="White"
-                            BorderBrush="{DynamicResource AccentBrush}"
+                            Style="{StaticResource AccentButtonStyle}"
                             Content="Open"
                             Click="QuickConnect_Click" />
                 </Grid>
@@ -1245,7 +1243,7 @@
                 <Grid x:Name="TerminalSurface"
                       Grid.Row="1"
                       Margin="8"
-                      Background="#101318"
+                      Background="{DynamicResource TerminalBackdropBrush}"
                       ClipToBounds="True"
                       AllowDrop="True"
                       DragOver="TerminalSurface_DragOver"

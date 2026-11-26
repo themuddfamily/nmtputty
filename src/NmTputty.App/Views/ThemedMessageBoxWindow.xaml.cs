@@ -139,6 +139,11 @@ public partial class ThemedMessageBoxWindow : Window
                 MinWidth = 88,
                 Tag = result,
             };
+            if (button.IsDefault)
+            {
+                button.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            }
+
             AutomationProperties.SetAutomationId(
                 button,
                 $"MessageBox{result}Button");
