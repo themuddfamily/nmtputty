@@ -121,11 +121,11 @@ internal static partial class Program
             puttyIdentities[process.Id] = ProcessIdentity.Capture(process);
         }
 
-        var settingsButton = await WaitForEnabledAutomationElementByIdAsync(
+        var settingsButton = await OpenSessionTabActionAsync(
+            desktop,
+            app.Id,
             mainWindow,
-            "TerminalSettingsButton",
-            ControlType.Button,
-            LaunchTimeout);
+            "TerminalSettingsTabMenuItem");
         evidence.ActionName = settingsButton.Current.Name;
         evidence.ActionHelpText = settingsButton.Current.HelpText;
         evidence.ActionWasEnabled = settingsButton.Current.IsEnabled;
@@ -317,11 +317,11 @@ internal static partial class Program
         evidence.ApplyClosedDialog = true;
         evidence.DialogClosed = true;
 
-        settingsButton = await WaitForEnabledAutomationElementByIdAsync(
+        settingsButton = await OpenSessionTabActionAsync(
+            desktop,
+            app.Id,
             mainWindow,
-            "TerminalSettingsButton",
-            ControlType.Button,
-            LaunchTimeout);
+            "TerminalSettingsTabMenuItem");
         InvokeAutomationElement(settingsButton);
         var reopenedDialog = await WaitForTerminalSettingsDialogAsync(
             desktop,
@@ -560,11 +560,11 @@ internal static partial class Program
             puttyIdentities[process.Id] = terminalIdentity;
         }
 
-        var settingsButton = await WaitForEnabledAutomationElementByIdAsync(
+        var settingsButton = await OpenSessionTabActionAsync(
+            desktop,
+            app.Id,
             mainWindow,
-            "TerminalSettingsButton",
-            ControlType.Button,
-            LaunchTimeout);
+            "TerminalSettingsTabMenuItem");
         InvokeAutomationElement(settingsButton);
         var dialog = await WaitForTerminalSettingsDialogAsync(
             desktop,

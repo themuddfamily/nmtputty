@@ -273,11 +273,11 @@ internal static partial class Program
             [0x0D],
             LaunchTimeout);
 
-        var detach = await WaitForAutomationElementByIdAsync(
+        var detach = await OpenSessionTabActionAsync(
+            desktop,
+            app.Id,
             mainWindow,
-            "DetachSessionButton",
-            ControlType.Button,
-            LaunchTimeout);
+            "DetachSessionTabMenuItem");
         evidence.DetachButtonName = detach.Current.Name;
         evidence.DetachButtonHelpText =
             detach.Current.HelpText;

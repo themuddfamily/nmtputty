@@ -3001,45 +3001,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PuttySystemMenuButton_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        if (SessionStrip.SelectedItem is not
-                TerminalSessionViewModel session)
-        {
-            return;
-        }
-
-        var screenPoint = PuttySystemMenuButton.PointToScreen(
-            new Point(0, PuttySystemMenuButton.ActualHeight));
-        if (!double.IsFinite(screenPoint.X) ||
-            !double.IsFinite(screenPoint.Y))
-        {
-            ShowPuttySystemMenu(session);
-            return;
-        }
-
-        ShowPuttySystemMenu(
-            session,
-            new NativeMenuAnchor(
-                (int)Math.Clamp(
-                    Math.Round(screenPoint.X),
-                    int.MinValue,
-                    int.MaxValue),
-                (int)Math.Clamp(
-                    Math.Round(screenPoint.Y),
-                    int.MinValue,
-                    int.MaxValue)));
-    }
-
     private void SessionTab_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
+        // Select the tab and let WPF open its tab-actions context menu.
         if (sender is FrameworkElement { DataContext: TerminalSessionViewModel session })
         {
             SessionStrip.SelectedItem = session;
-            ShowPuttySystemMenu(session);
-            e.Handled = true;
         }
     }
 
@@ -4370,10 +4337,15 @@ public partial class MainWindow : Window
         object sender,
         RoutedEventArgs e)
     {
-        DockSessionMenu.Items.Clear();
+        FillDockMenu(DockSessionMenu);
+    }
+
+    private void FillDockMenu(MenuItem dockMenu)
+    {
+        dockMenu.Items.Clear();
         if (SessionStrip.SelectedItem is not TerminalSessionViewModel dragged)
         {
-            DockSessionMenu.Items.Add(new MenuItem
+            dockMenu.Items.Add(new MenuItem
             {
                 Header = "No selected tab",
                 IsEnabled = false
@@ -4388,7 +4360,7 @@ public partial class MainWindow : Window
         {
             if (targetIndex > 0)
             {
-                DockSessionMenu.Items.Add(new Separator());
+                dockMenu.Items.Add(new Separator());
             }
 
             var target = targets[targetIndex];
@@ -4412,7 +4384,7 @@ public partial class MainWindow : Window
                     edgeMenu,
                     $"{edge} of {target.Title}");
                 edgeMenu.Click += DockSessionEdge_Click;
-                DockSessionMenu.Items.Add(edgeMenu);
+                dockMenu.Items.Add(edgeMenu);
             }
         }
     }
@@ -4735,15 +4707,12 @@ public partial class MainWindow : Window
         FocusTerminalMenu.IsEnabled = canFocusTerminal;
         FocusTerminalAccessButton.IsEnabled = canFocusTerminal;
         RenameSessionMenu.IsEnabled = selected is not null;
-        RenameSessionButton.IsEnabled = selected is not null;
+        SessionActionsButton.IsEnabled = selected is not null;
         SendKeySelector.IsEnabled = canSendKey;
         SendSelectedKeyButton.IsEnabled = canSendKey;
         PuttySystemMenu.IsEnabled = canShowNativeMenu;
-        PuttySystemMenuButton.IsEnabled = canShowNativeMenu;
         TerminalSettingsMenu.IsEnabled = canChangeNativeSettings;
-        TerminalSettingsButton.IsEnabled = canChangeNativeSettings;
         DetachSessionMenu.IsEnabled = canDetach;
-        DetachSessionButton.IsEnabled = canDetach;
         SendKeyMenu.IsEnabled = canSendKey;
         SendCredentialMenu.IsEnabled = canSendCredential;
         SendStoredCredentialMenu.IsEnabled = canSendCredential;

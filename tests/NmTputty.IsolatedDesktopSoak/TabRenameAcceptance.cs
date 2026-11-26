@@ -115,11 +115,11 @@ internal static partial class Program
                     LaunchTimeout);
                 SelectAutomationElement(alpha);
 
-                var rename = await WaitForAutomationElementByIdAsync(
+                var rename = await OpenSessionTabActionAsync(
+                    desktop,
+                    app.Id,
                     mainWindow,
-                    "RenameSessionButton",
-                    ControlType.Button,
-                    LaunchTimeout);
+                    "RenameSessionTabMenuItem");
                 evidence.RenameMenuName = rename.Current.Name;
                 evidence.RenameMenuHelpText = rename.Current.HelpText;
                 InvokeAutomationElement(rename);

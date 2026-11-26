@@ -15,6 +15,70 @@ internal static class TerminalChromeScenarios
         CompactToolbar(main);
         SendBar(main);
         NoDuplicateEntryPoints(main);
+        ContextualTabActions(main);
+    }
+
+    private static readonly string[] TabMenuIds =
+    [
+        "RenameSessionTabMenuItem", "DuplicateSessionTabMenuItem", "ReconnectSessionTabMenuItem",
+        "DetachSessionTabMenuItem", "PuttySystemMenuTabMenuItem", "TerminalSettingsTabMenuItem",
+        "MoveSessionLeftTabMenuItem", "MoveSessionRightTabMenuItem", "DockSessionTabMenuItem",
+        "CloseSessionTabMenuItem",
+    ];
+
+    private static void ContextualTabActions(MainWindow main)
+    {
+        foreach (var removed in new[] { "RenameSessionButton", "PuttySystemMenuButton", "TerminalSettingsButton", "DetachSessionButton" })
+        {
+            Check(main.FindName(removed) is null, $"{removed} is still always visible in the session header.");
+        }
+
+        Check(!main.SessionActionsButton.IsEnabled, "Tab actions are enabled without a selected tab.");
+        var alpha = TerminalChromeFakes.Session("Alpha", out _);
+        var beta = TerminalChromeFakes.Session("Beta", out var betaHost);
+        main.Sessions.Add(alpha);
+        main.Sessions.Add(beta);
+        try
+        {
+            main.SessionStrip.SelectedItem = beta;
+            Idle(main);
+            Check(main.SessionActionsButton.IsEnabled, "The tab overflow button is disabled for a selected tab.");
+            var alphaTab = (ListBoxItem)main.SessionStrip.ItemContainerGenerator.ContainerFromItem(alpha);
+            var betaTab = (ListBoxItem)main.SessionStrip.ItemContainerGenerator.ContainerFromItem(beta);
+            Check(alphaTab.ContextMenu is not null && betaTab.ContextMenu is not null &&
+                  !ReferenceEquals(alphaTab.ContextMenu, betaTab.ContextMenu),
+                "Session tabs have no per-tab context menu.");
+
+            var menu = main.CreateSessionTabContextMenu(beta, main.SessionActionsButton);
+            menu.IsOpen = true;
+            Idle(main);
+            var items = menu.Items.OfType<MenuItem>().ToDictionary(item => System.Windows.Automation.AutomationProperties.GetAutomationId(item));
+            Check(TabMenuIds.All(items.ContainsKey), "The tab menu is missing an action.");
+            Check(items["MoveSessionLeftTabMenuItem"].IsEnabled && !items["MoveSessionRightTabMenuItem"].IsEnabled,
+                "The tab menu did not mirror move availability for the last tab.");
+            items["TerminalSettingsTabMenuItem"].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(betaHost.OpenSettingsCount == 1, "The tab menu did not open terminal settings for its tab.");
+            items["MoveSessionLeftTabMenuItem"].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            var moved = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (!ReferenceEquals(main.Sessions[0], beta) && DateTime.UtcNow < moved) Idle(main);
+            Check(ReferenceEquals(main.Sessions[0], beta), "The tab menu did not move its tab left.");
+            menu.IsOpen = false;
+
+            // A right-click on Alpha's tab acts on Alpha, not the selected tab.
+            var alphaMenu = main.CreateSessionTabContextMenu(alpha, alphaTab);
+            alphaMenu.IsOpen = true;
+            Idle(main);
+            Check(ReferenceEquals(main.SessionStrip.SelectedItem, alpha), "Opening a tab menu did not select its tab.");
+            alphaMenu.IsOpen = false;
+        }
+        finally
+        {
+            main.Sessions.Remove(alpha);
+            main.Sessions.Remove(beta);
+            Idle(main);
+        }
+
+        Console.WriteLine("PASS tab actions live in a per-tab context menu and the header overflow button");
     }
 
     private static void NoDuplicateEntryPoints(MainWindow main)

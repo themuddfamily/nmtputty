@@ -258,7 +258,66 @@
             </Setter>
         </Style>
 
+        <!-- Per-tab actions: right-click a tab, press Shift+F10 on it, or use
+             the "More tab actions" button in the session header. -->
+        <ContextMenu x:Key="SessionTabContextMenu"
+                     x:Shared="False"
+                     AutomationProperties.Name="Tab actions"
+                     Opened="SessionTabContextMenu_Opened">
+            <MenuItem Header="R_ename tab…"
+                      AutomationProperties.AutomationId="RenameSessionTabMenuItem"
+                      AutomationProperties.Name="Rename selected tab"
+                      AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
+                      Click="SessionTabRename_Click" />
+            <MenuItem Header="_Duplicate tab"
+                      AutomationProperties.AutomationId="DuplicateSessionTabMenuItem"
+                      AutomationProperties.Name="Duplicate selected tab"
+                      Click="SessionTabDuplicate_Click" />
+            <MenuItem Header="_Reconnect"
+                      AutomationProperties.AutomationId="ReconnectSessionTabMenuItem"
+                      AutomationProperties.Name="Reconnect selected session"
+                      Click="SessionTabReconnect_Click" />
+            <MenuItem Header="De_tach"
+                      AutomationProperties.AutomationId="DetachSessionTabMenuItem"
+                      AutomationProperties.Name="Detach selected session"
+                      AutomationProperties.HelpText="Detach the selected terminal into its own native window."
+                      Click="SessionTabDetach_Click" />
+            <Separator Style="{StaticResource MenuSeparatorStyle}" />
+            <MenuItem Header="PuTTY _menu"
+                      AutomationProperties.AutomationId="PuttySystemMenuTabMenuItem"
+                      AutomationProperties.Name="PuTTY system menu"
+                      AutomationProperties.HelpText="Open the selected terminal's native PuTTY system menu."
+                      Click="SessionTabPuttyMenu_Click" />
+            <MenuItem Header="Terminal _settings…"
+                      AutomationProperties.AutomationId="TerminalSettingsTabMenuItem"
+                      AutomationProperties.Name="Change selected terminal settings"
+                      AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
+                      Click="SessionTabTerminalSettings_Click" />
+            <Separator Style="{StaticResource MenuSeparatorStyle}" />
+            <MenuItem Header="Move _left"
+                      AutomationProperties.AutomationId="MoveSessionLeftTabMenuItem"
+                      AutomationProperties.Name="Move selected tab left"
+                      Click="SessionTabMoveLeft_Click" />
+            <MenuItem Header="Move ri_ght"
+                      AutomationProperties.AutomationId="MoveSessionRightTabMenuItem"
+                      AutomationProperties.Name="Move selected tab right"
+                      Click="SessionTabMoveRight_Click" />
+            <MenuItem Header="D_ock to"
+                      AutomationProperties.AutomationId="DockSessionTabMenuItem"
+                      AutomationProperties.Name="Dock selected tab"
+                      SubmenuOpened="SessionTabDock_SubmenuOpened">
+                <MenuItem Header="No other tabs" IsEnabled="False" />
+            </MenuItem>
+            <Separator Style="{StaticResource MenuSeparatorStyle}" />
+            <MenuItem Header="_Close tab"
+                      AutomationProperties.AutomationId="CloseSessionTabMenuItem"
+                      AutomationProperties.Name="Close selected tab"
+                      Click="SessionTabClose_Click" />
+        </ContextMenu>
+
         <Style x:Key="SessionTabItemStyle" TargetType="{x:Type ListBoxItem}">
+            <Setter Property="ContextMenu"
+                    Value="{DynamicResource SessionTabContextMenu}" />
             <Setter Property="AutomationProperties.Name"
                     Value="{Binding Title}" />
             <Setter Property="AutomationProperties.HelpText"
@@ -1264,49 +1323,15 @@
                                        Text="&#xE72A;" />
                         </Button>
                         <Button Style="{StaticResource IconButtonStyle}"
-                                x:Name="RenameSessionButton"
-                                Margin="{StaticResource GapRight1}"
-                                AutomationProperties.AutomationId="RenameSessionButton"
-                                AutomationProperties.Name="Rename selected tab"
-                                AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
+                                x:Name="SessionActionsButton"
+                                AutomationProperties.AutomationId="SessionActionsButton"
+                                AutomationProperties.Name="More tab actions"
+                                AutomationProperties.HelpText="Rename, duplicate, reconnect, detach, move, dock or close the selected tab."
                                 IsEnabled="False"
-                                ToolTip="Rename selected tab"
-                                Click="RenameSession_Click">
+                                ToolTip="More tab actions (or right-click a tab)"
+                                Click="SessionActionsButton_Click">
                             <TextBlock Style="{StaticResource IconGlyph}"
-                                       Text="&#xE70F;" />
-                        </Button>
-                        <Button Style="{StaticResource IconButtonStyle}"
-                                x:Name="PuttySystemMenuButton"
-                                Margin="{StaticResource GapRight1}"
-                                AutomationProperties.Name="PuTTY system menu"
-                                AutomationProperties.HelpText="Open the selected terminal's native PuTTY system menu."
-                                IsEnabled="False"
-                                ToolTip="Open PuTTY system menu"
-                                Click="PuttySystemMenuButton_Click">
-                            <TextBlock Style="{StaticResource IconGlyph}"
-                                       Text="&#xE700;" />
-                        </Button>
-                        <Button Style="{StaticResource IconButtonStyle}"
-                                x:Name="TerminalSettingsButton"
-                                Margin="{StaticResource GapRight1}"
-                                AutomationProperties.AutomationId="TerminalSettingsButton"
-                                AutomationProperties.Name="Change selected terminal settings"
-                                AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
-                                IsEnabled="False"
-                                ToolTip="Change selected terminal settings"
-                                Click="TerminalSettings_Click">
-                            <TextBlock Style="{StaticResource IconGlyph}"
-                                       Text="&#xE713;" />
-                        </Button>
-                        <Button Style="{StaticResource IconButtonStyle}"
-                                x:Name="DetachSessionButton"
-                                AutomationProperties.AutomationId="DetachSessionButton"
-                                AutomationProperties.Name="Detach selected session"
-                                AutomationProperties.HelpText="Detach the selected terminal into its own native window."
-                                IsEnabled="False"
-                                ToolTip="Detach selected session"
-                                Click="Detach_Click">
-                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE8A7;" />
+                                       Text="&#xE712;" />
                         </Button>
                     </StackPanel>
                 </Grid>
