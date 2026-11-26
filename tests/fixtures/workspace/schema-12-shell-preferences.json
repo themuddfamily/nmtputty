@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 12,
+  "settings": {
+    "theme": "Dark"
+  },
+  "folders": [
+    {
+      "id": "7a2d3c0f-2b3c-4d5e-8f90-1a2b3c4d5e01",
+      "parentId": null,
+      "name": "Staging",
+      "isExpanded": true,
+      "color": "green"
+    }
+  ],
+  "profiles": [],
+  "openProfileIds": [],
+  "openSessions": [],
+  "recentConnections": [],
+  "shellPreferences": {
+    "showToolbar": false,
+    "showSessionNavigator": false
+  }
+}

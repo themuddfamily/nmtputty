@@ -164,6 +164,10 @@
                                 <CheckBox x:Name="ShowToolbarCheckBox"
                                           Margin="0,0,0,8"
                                           Content="Show the toolbar" />
+                                <CheckBox x:Name="ShowSendBarCheckBox"
+                                          Margin="0,0,0,8"
+                                          AutomationProperties.AutomationId="AppearanceShowSendBar"
+                                          Content="Show send bar" />
                                 <CheckBox x:Name="ShowMainMenuCheckBox"
                                           Margin="0,0,0,8"
                                           Content="Show the main menu" />

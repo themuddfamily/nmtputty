@@ -374,12 +374,15 @@ internal static class FeatureViewScenarios
             Named<CheckBox>(settings, "ConfirmCloseCheck").IsChecked = false;
             Named<CheckBox>(settings, "ConfirmQuitCheckBox").IsChecked = false;
             Named<CheckBox>(settings, "ShowTabCloseButtonsCheckBox").IsChecked = false;
+            Check(Named<CheckBox>(settings, "ShowSendBarCheckBox").IsChecked == false, "Settings did not load the hidden send bar.");
+            Named<CheckBox>(settings, "ShowSendBarCheckBox").IsChecked = true;
             var hotkeys = Named<HotkeysEditor>(settings, "HotkeysEditorControl");
             hotkeys.Rows.Single(row => row.Action == HotkeyAction.NextSession).Gesture = "Ctrl+Alt+F11";
             AutomationButton(settings, "ToolbarActionsRestoreDefaultsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             AcceptModal(settings, () => AutomationButton(settings, "SettingsSaveButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
             Check(settings.Settings.Theme == "Dark" && !settings.Settings.ConfirmBeforeClosingSessions &&
                 !settings.ShellPreferences.ConfirmQuitWithOpenSessions && !settings.ShellPreferences.ShowTabCloseButtons &&
+                settings.ShellPreferences.ShowSendBar && !sourcePreferences.ShowSendBar &&
                 settings.Settings.Hotkeys[HotkeyAction.NextSession].Contains("F11", StringComparison.Ordinal) &&
                 settings.ShellPreferences.ToolbarCommandIds.SequenceEqual(ToolbarCommandDefaults.Create()) &&
                 settings.Settings.ShowServerTree == settings.ShellPreferences.ShowSidebar,
@@ -400,6 +403,7 @@ internal static class FeatureViewScenarios
         main.Show();
         try
         {
+            TerminalChromeScenarios.Run(main);
             foreach (var (handler, expected) in new[]
             {
                 ("ShellSettings_Click", SettingsCategory.Appearance),

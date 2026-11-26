@@ -144,8 +144,13 @@ internal static class SessionTabPresentationScenarios
                 "The new-session button is not placed after the last tab.");
             var quickHost = (IInputElement)main.FindName("QuickHost");
             button!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(ReferenceEquals(FocusManager.GetFocusedElement(main), quickHost) || quickHost.IsKeyboardFocused,
+            // Quick connect opens its toolbar flyout and focuses Host there.
+            main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Check(main.QuickConnectPopup.IsOpen &&
+                (quickHost.IsKeyboardFocused ||
+                 ReferenceEquals(FocusManager.GetFocusedElement(FocusManager.GetFocusScope((DependencyObject)quickHost)), quickHost)),
                 "The new-session button did not run the Quick connect command.");
+            main.QuickConnectPopup.IsOpen = false;
         }
         finally
         {

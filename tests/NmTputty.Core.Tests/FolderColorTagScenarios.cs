@@ -27,16 +27,16 @@ internal static class FolderColorTagScenarios
             File.Copy(fixture, path);
             var store = new JsonWorkspaceStore(path);
             var migrated = store.LoadAsync().GetAwaiter().GetResult();
-            True(migrated.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion && WorkspaceDocument.CurrentSchemaVersion == 12,
-                "The schema 11 workspace did not migrate to schema 12.");
+            True(migrated.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion && WorkspaceDocument.CurrentSchemaVersion >= 12,
+                "The schema 11 workspace did not migrate to the current schema.");
             True(migrated.Folders.Count == 2 && migrated.Folders.All(folder => folder.Color == FolderColorTag.None) &&
                 migrated.Profiles.Single().FolderId == migrated.Folders[1].Id,
                 "Schema 11 folders did not migrate as untagged with their tree intact.");
             store.SaveAsync(migrated).GetAwaiter().GetResult();
             using var json = JsonDocument.Parse(File.ReadAllText(path));
-            True(json.RootElement.GetProperty("schemaVersion").GetInt32() == 12 &&
+            True(json.RootElement.GetProperty("schemaVersion").GetInt32() == WorkspaceDocument.CurrentSchemaVersion &&
                 json.RootElement.GetProperty("folders").EnumerateArray().All(folder => !folder.TryGetProperty("color", out _)),
-                "Untagged folders were not saved compactly under schema 12.");
+                "Untagged folders were not saved compactly under the current schema.");
         });
         Console.WriteLine("PASS schema 11 folder fixture migrates to untagged schema 12 folders");
     }

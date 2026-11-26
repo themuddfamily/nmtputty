@@ -118,6 +118,7 @@ internal static partial class Program
                 "No open sessions",
                 ControlType.Text,
                 LaunchTimeout);
+            await OpenQuickConnectFlyoutAsync(mainWindow);
             await SelectQuickConnectProtocolAsync(
                 mainWindow,
                 app.Id,
@@ -158,6 +159,8 @@ internal static partial class Program
                 ControlType.ListItem,
                 LaunchTimeout);
 
+            // A successful open closes the flyout; reopen it with the same fields.
+            await OpenQuickConnectFlyoutAsync(mainWindow);
             var secondOpen = await WaitForAutomationElementByIdAsync(
                 mainWindow,
                 "QuickConnectButton",
@@ -293,6 +296,7 @@ internal static partial class Program
                 "No open sessions",
                 ControlType.Text,
                 LaunchTimeout);
+            await OpenQuickConnectFlyoutAsync(mainWindow);
             _ = await WaitForAutomationElementByIdAsync(
                 mainWindow,
                 "QuickConnectButton",
@@ -368,6 +372,21 @@ internal static partial class Program
         await new JsonWorkspaceStore(
                 Path.Combine(appDirectory, "nmtputty.json"))
             .SaveAsync(document);
+    }
+
+    // Quick connect fields live in a toolbar flyout opened on demand.
+    internal static async Task OpenQuickConnectFlyoutAsync(IntPtr mainWindow)
+    {
+        InvokeAutomationElement(await WaitForAutomationElementByIdAsync(
+            mainWindow,
+            "QuickConnectToggleButton",
+            ControlType.Button,
+            LaunchTimeout));
+        _ = await WaitForAutomationElementByIdAsync(
+            mainWindow,
+            "QuickHostTextBox",
+            ControlType.Edit,
+            LaunchTimeout);
     }
 
     private static async Task SelectQuickConnectProtocolAsync(

@@ -12,6 +12,7 @@ internal static class ShellPreferencesScenarios
         ("Window placement stays inside its saved display", ClampsToSavedDisplay),
         ("Window placement falls back from a removed display", HandlesRemovedDisplay),
         ("Window placement chooses its largest intersection", ChoosesLargestIntersection),
+        ("Send bar visibility is optional and persists", PersistsSendBarVisibility),
     ];
 
     public static void RunAll()
@@ -111,6 +112,44 @@ internal static class ShellPreferencesScenarios
                 ToolbarCommandIds = [],
             });
         Equal(0, emptyToolbar.ToolbarCommandIds.Count);
+    }
+
+    private static void PersistsSendBarVisibility()
+    {
+        True(!new ShellPreferences().ShowSendBar);
+        var root = Path.Combine(Path.GetTempPath(), "nmtputty-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            // Schema 12 and older workspaces have no showSendBar field; they
+            // migrate to schema 13 with the bar hidden and other chrome intact.
+            var legacy = Path.Combine(root, "legacy.json");
+            File.Copy(
+                Path.Combine(AppContext.BaseDirectory, "fixtures", "workspace", "schema-12-shell-preferences.json"),
+                legacy);
+            var legacyStore = new JsonWorkspaceStore(legacy);
+            var migrated = legacyStore.LoadAsync().GetAwaiter().GetResult();
+            True(migrated.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion && WorkspaceDocument.CurrentSchemaVersion == 13);
+            True(!migrated.ShellPreferences.ShowSendBar &&
+                 !migrated.ShellPreferences.ShowToolbar &&
+                 !migrated.ShellPreferences.ShowSessionNavigator &&
+                 migrated.Folders.Single().Color == FolderColorTag.Green);
+            legacyStore.SaveAsync(migrated).GetAwaiter().GetResult();
+            True(File.ReadAllText(legacy).Contains("\"schemaVersion\": 13", StringComparison.Ordinal));
+
+            var path = Path.Combine(root, "workspace.json");
+            var store = new JsonWorkspaceStore(path);
+            store.SaveAsync(new WorkspaceDocument
+            {
+                ShellPreferences = new ShellPreferences { ShowSendBar = true },
+            }).GetAwaiter().GetResult();
+            True(File.ReadAllText(path).Contains("\"showSendBar\": true", StringComparison.Ordinal));
+            True(store.LoadAsync().GetAwaiter().GetResult().ShellPreferences.ShowSendBar);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     private static void ClampsToSavedDisplay()

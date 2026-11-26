@@ -642,6 +642,7 @@ internal static partial class Program
             {
                 ShowStartPage = false,
                 ShowToolbar = true,
+                ShowSendBar = true,
                 ShowMainMenu = true,
                 ShowSessionNavigator = false,
                 ShowSidebar = false,

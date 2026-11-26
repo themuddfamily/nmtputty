@@ -734,6 +734,11 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         document.RecentConnections = RecentConnectionHistory.Normalize(document.RecentConnections);
         var shellPreferences =
             ShellPreferencesNormalizer.Normalize(document.ShellPreferences);
+        // Schema 13 added the Send bar toggle; earlier workspaces keep it hidden.
+        if (sourceSchemaVersion <= 12)
+        {
+            shellPreferences = shellPreferences with { ShowSendBar = false };
+        }
 
         ValidateIdentityIds(document.Folders, document.Profiles);
 

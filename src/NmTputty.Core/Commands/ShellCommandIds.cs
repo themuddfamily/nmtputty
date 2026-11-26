@@ -42,6 +42,9 @@ public static class ShellCommandIds
     public const string ViewLayoutResetDocked =
         "view.layout.reset-docked";
     public const string HelpAbout = "help.about";
+
+    // Terminal-area chrome: the send bar and start page.
+    public const string ViewToggleSendBar = "view.toggle-send-bar";
 }
 
 public static class ToolbarCommandDefaults

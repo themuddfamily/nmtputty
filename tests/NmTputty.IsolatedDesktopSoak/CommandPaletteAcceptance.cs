@@ -117,7 +117,7 @@ internal static partial class Program
                 controls.Result.Current.Name;
             evidence.InitialSelection =
                 ReadSelectedAutomationItemNames(controls.List);
-            if (evidence.InitialResultText != "35 matching commands")
+            if (evidence.InitialResultText != "36 matching commands")
             {
                 throw new InvalidOperationException(
                     "The command palette did not expose the complete " +

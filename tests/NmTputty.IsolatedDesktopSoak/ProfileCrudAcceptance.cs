@@ -92,6 +92,7 @@ internal static partial class Program
                 mainWindow,
                 TimeSpan.FromMilliseconds(500));
             await ExerciseHelpUpdateDialogsAsync(desktop, app.Id, mainWindow);
+            await OpenQuickConnectFlyoutAsync(mainWindow);
             evidence.QuickConnectProtocolLabels =
                 await RequireCanonicalProtocolLabelsAsync(
                     mainWindow,

@@ -87,6 +87,13 @@ sensitive, keep both the source XML and any NMT PuTTY tree export private.
 
 ## Upgrading an existing NMT PuTTY workspace
 
+Workspace schema 13 adds `shellPreferences.showSendBar`, which shows the
+Quick Send bar below the terminals (toggle it from the status bar, the
+command palette or Settings > Appearance). Schema 12 and older workspaces
+load with the Send bar hidden and every other preference unchanged
+(fixture tests/fixtures/workspace/schema-12-shell-preferences.json). The
+first successful save writes schema 13.
+
 Workspace schema 12 adds an optional colour tag to each folder (`color`:
 `red`, `orange`, `yellow`, `green`, `blue` or `purple`). Servers and nested
 folders inherit the nearest tagged folder; the tag is shown as a stripe on

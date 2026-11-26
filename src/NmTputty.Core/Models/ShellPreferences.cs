@@ -49,6 +49,12 @@ public sealed record ShellPreferences
 
     public bool ShowSessionNavigator { get; init; } = true;
 
+    /// <summary>
+    /// Shows the Quick Send bar below the terminals. Added in workspace
+    /// schema 13; earlier workspaces load with the bar hidden.
+    /// </summary>
+    public bool ShowSendBar { get; init; }
+
     public bool ShowSidebar { get; init; } = true;
 
     public SidebarPlacement SidebarPlacement { get; init; } = SidebarPlacement.Left;

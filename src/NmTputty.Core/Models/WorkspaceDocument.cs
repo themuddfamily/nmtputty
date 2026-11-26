@@ -2,7 +2,7 @@ namespace NmTputty.Core.Models;
 
 public sealed class WorkspaceDocument
 {
-    public const int CurrentSchemaVersion = 12;
+    public const int CurrentSchemaVersion = 13;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 

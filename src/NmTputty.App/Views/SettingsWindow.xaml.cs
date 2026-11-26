@@ -270,6 +270,7 @@ public partial class SettingsWindow : Window
                         ? tabs
                         : SessionTabPlacement.Top,
                 ShowToolbar = ShowToolbarCheckBox.IsChecked == true,
+                ShowSendBar = ShowSendBarCheckBox.IsChecked == true,
                 ToolbarCommandIds =
                     ToolbarActionsEditorControl.ToolbarCommandIds,
                 ShowMainMenu = ShowMainMenuCheckBox.IsChecked == true,
@@ -331,6 +332,7 @@ public partial class SettingsWindow : Window
         SelectTheme(NormalizeTheme(Settings.Theme));
         ShowStartPageCheckBox.IsChecked = _shellSource.ShowStartPage;
         ShowToolbarCheckBox.IsChecked = _shellSource.ShowToolbar;
+        ShowSendBarCheckBox.IsChecked = _shellSource.ShowSendBar;
         ShowMainMenuCheckBox.IsChecked = _shellSource.ShowMainMenu;
         ShowSessionNavigatorCheckBox.IsChecked =
             _shellSource.ShowSessionNavigator;

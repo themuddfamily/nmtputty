@@ -1274,8 +1274,14 @@ public partial class MainWindow : Window
             Port = port,
             Username = QuickUsername.Text.Trim()
         };
-        await OpenSessionAsync(profile);
-        QuickHost.SelectAll();
+        if (await OpenSessionAsync(profile))
+        {
+            QuickConnectPopup.IsOpen = false;
+        }
+        else
+        {
+            QuickHost.SelectAll();
+        }
     }
 
     private async Task<bool> OpenSessionAsync(
@@ -3671,6 +3677,7 @@ public partial class MainWindow : Window
                 "Show application version and project information.",
                 "version license",
                 () => About_Click(this, new RoutedEventArgs())),
+            .. BuildTerminalChromeCommands(),
         ];
     }
 
@@ -7063,8 +7070,7 @@ public partial class MainWindow : Window
 
     private void FocusQuickConnect_Click(object sender, RoutedEventArgs e)
     {
-        QuickHost.Focus();
-        QuickHost.SelectAll();
+        OpenQuickConnect();
     }
 
     private void FocusServerTree_Click(object sender, RoutedEventArgs e)
@@ -7142,6 +7148,7 @@ public partial class MainWindow : Window
         Resources["TabCloseButtonVisibility"] = preferences.ShowTabCloseButtons
             ? Visibility.Visible
             : Visibility.Collapsed;
+        ApplySendBarPreference(preferences);
 
         var sidebarOnRight =
             preferences.SidebarPlacement == SidebarPlacement.Right;
@@ -7179,12 +7186,17 @@ public partial class MainWindow : Window
             var descriptor = command?.Descriptor;
             var button = new Button
             {
-                Margin = new Thickness(0, 0, 6, 0),
+                Margin = new Thickness(0, 0, 4, 0),
                 Content = CreateToolbarCommandContent(
                     commandId,
                     descriptor is not null),
                 Tag = commandId,
             };
+            if (commandId != ShellCommandIds.ServerConnect)
+            {
+                button.SetResourceReference(StyleProperty, "IconButtonStyle");
+            }
+
             AutomationProperties.SetAutomationId(
                 button,
                 ToolbarAutomationId(commandId));
@@ -7260,9 +7272,9 @@ public partial class MainWindow : Window
     {
         var glyph = new TextBlock
         {
-            FontFamily = new FontFamily("Segoe MDL2 Assets"),
             Text = isKnown ? ToolbarCommandGlyph(commandId) : "?",
         };
+        glyph.SetResourceReference(StyleProperty, "IconGlyph");
         if (commandId != ShellCommandIds.ServerConnect)
         {
             return glyph;
@@ -7315,6 +7327,7 @@ public partial class MainWindow : Window
             ShellCommandIds.ViewLayoutDocked => "\uE8A9",
             ShellCommandIds.ViewLayoutResetDocked => "\uE777",
             ShellCommandIds.HelpAbout => "\uE897",
+            ShellCommandIds.ViewToggleSendBar => "\uE724",
             _ => "\uE10C",
         };
     }
@@ -7725,8 +7738,7 @@ public partial class MainWindow : Window
                 break;
             case HotkeyAction.FindSession: OpenSessions_Click(this, eventArgs); break;
             case HotkeyAction.FocusQuickSend:
-                Toolbar.Visibility = Visibility.Visible;
-                QuickSendText.Focus();
+                FocusQuickSend();
                 break;
             case HotkeyAction.ToggleToolbar: ToggleToolbar_Click(this, eventArgs); break;
             case HotkeyAction.StartPage: StartPage_Click(this, eventArgs); break;

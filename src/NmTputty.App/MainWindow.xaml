@@ -697,107 +697,170 @@
 
         <Border x:Name="Toolbar"
                 DockPanel.Dock="Top"
-                Padding="10,8"
+                Padding="10,4"
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1">
-            <StackPanel>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="1" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                    <StackPanel x:Name="ToolbarActionsPanel"
-                                AutomationProperties.AutomationId="ToolbarActionsPanel"
-                                AutomationProperties.Name="Configured toolbar actions"
-                                Orientation="Horizontal" />
+                <StackPanel x:Name="ToolbarActionsPanel"
+                            AutomationProperties.AutomationId="ToolbarActionsPanel"
+                            AutomationProperties.Name="Configured toolbar actions"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal" />
 
-                    <Border Grid.Column="1"
-                            Width="1"
-                            Margin="12,1"
-                            Background="{DynamicResource BorderBrush}" />
+                <Border Grid.Column="1"
+                        Width="1"
+                        Margin="6,2,12,2"
+                        Background="{DynamicResource BorderBrush}" />
 
-                    <TextBlock Grid.Column="2"
-                               Margin="0,0,9,0"
-                               VerticalAlignment="Center"
-                               FontWeight="SemiBold"
-                               Text="Quick connect" />
+                <Button x:Name="QuickConnectToggleButton"
+                        Grid.Column="2"
+                        AutomationProperties.AutomationId="QuickConnectToggleButton"
+                        AutomationProperties.Name="Quick connect"
+                        AutomationProperties.HelpText="Open the Quick connect fields for an unsaved connection."
+                        ToolTip="Quick connect to an unsaved host"
+                        Click="QuickConnectToggle_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource IconGlyph}"
+                                   Margin="{StaticResource GapRight2}"
+                                   Text="&#xE721;" />
+                        <TextBlock Text="Quick connect" />
+                        <TextBlock Style="{StaticResource IconGlyph}"
+                                   Margin="{StaticResource GapLeft2}"
+                                   FontSize="{StaticResource FontSizeCaption}"
+                                   Text="&#xE70D;" />
+                    </StackPanel>
+                </Button>
 
-                    <Grid Grid.Column="3">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="120" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="75" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="130" />
-                        </Grid.ColumnDefinitions>
-                        <ComboBox x:Name="QuickProtocol"
-                                  AutomationProperties.AutomationId="QuickProtocolComboBox"
-                                  AutomationProperties.Name="Quick connect protocol"
-                                  AutomationProperties.HelpText="Connection protocol for this unsaved connection."
-                                  DisplayMemberPath="DisplayName"
-                                  TextSearch.TextPath="DisplayName"
-                                  SelectionChanged="QuickProtocol_SelectionChanged" />
-                        <TextBox x:Name="QuickHost"
-                                 Grid.Column="2"
-                                 MinWidth="160"
-                                 MaxLength="4096"
-                                 AutomationProperties.AutomationId="QuickHostTextBox"
-                                 AutomationProperties.Name="Quick connect host"
-                                 AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
-                                 ToolTip="Hostname or IP address"
-                                 KeyDown="QuickHost_KeyDown" />
-                        <TextBox x:Name="QuickPort"
-                                 Grid.Column="4"
-                                 MaxLength="5"
-                                 AutomationProperties.AutomationId="QuickPortTextBox"
-                                 AutomationProperties.Name="Quick connect port"
-                                 AutomationProperties.HelpText="Port for this unsaved connection."
-                                 ToolTip="Port"
-                                 Text="22"
-                                 KeyDown="QuickHost_KeyDown" />
-                        <TextBox x:Name="QuickUsername"
-                                 Grid.Column="6"
-                                 MaxLength="4096"
-                                 AutomationProperties.AutomationId="QuickUsernameTextBox"
-                                 AutomationProperties.Name="Quick connect username"
-                                 AutomationProperties.HelpText="Optional username for this unsaved connection."
-                                 ToolTip="Username (optional)"
-                                 KeyDown="QuickHost_KeyDown" />
-                    </Grid>
+                <Popup x:Name="QuickConnectPopup"
+                       PlacementTarget="{Binding ElementName=QuickConnectToggleButton}"
+                       Placement="Bottom"
+                       VerticalOffset="4"
+                       StaysOpen="False"
+                       AllowsTransparency="True"
+                       Focusable="False"
+                       Opened="QuickConnectPopup_Opened"
+                       Closed="QuickConnectPopup_Closed"
+                       PreviewKeyDown="QuickConnectPopup_PreviewKeyDown">
+                    <Border x:Name="QuickConnectFlyout"
+                            Padding="{StaticResource Inset3}"
+                            Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            AutomationProperties.AutomationId="QuickConnectFlyout"
+                            AutomationProperties.Name="Quick connect">
+                        <Grid Width="360">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.ColumnSpan="2"
+                                       Style="{StaticResource TextBodyStrong}"
+                                       Margin="{StaticResource GapBottom2}"
+                                       Text="Quick connect" />
+                            <TextBlock Grid.Row="1"
+                                       Margin="0,0,12,8"
+                                       VerticalAlignment="Center"
+                                       Text="Protocol" />
+                            <ComboBox x:Name="QuickProtocol"
+                                      Grid.Row="1"
+                                      Grid.Column="1"
+                                      Margin="{StaticResource GapBottom2}"
+                                      AutomationProperties.AutomationId="QuickProtocolComboBox"
+                                      AutomationProperties.Name="Quick connect protocol"
+                                      AutomationProperties.HelpText="Connection protocol for this unsaved connection."
+                                      DisplayMemberPath="DisplayName"
+                                      TextSearch.TextPath="DisplayName"
+                                      SelectionChanged="QuickProtocol_SelectionChanged" />
+                            <TextBlock Grid.Row="2"
+                                       Margin="0,0,12,8"
+                                       VerticalAlignment="Center"
+                                       Text="Host" />
+                            <TextBox x:Name="QuickHost"
+                                     Grid.Row="2"
+                                     Grid.Column="1"
+                                     Margin="{StaticResource GapBottom2}"
+                                     MaxLength="4096"
+                                     AutomationProperties.AutomationId="QuickHostTextBox"
+                                     AutomationProperties.Name="Quick connect host"
+                                     AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
+                                     ToolTip="Hostname or IP address"
+                                     KeyDown="QuickHost_KeyDown" />
+                            <TextBlock Grid.Row="3"
+                                       Margin="0,0,12,8"
+                                       VerticalAlignment="Center"
+                                       Text="Port" />
+                            <TextBox x:Name="QuickPort"
+                                     Grid.Row="3"
+                                     Grid.Column="1"
+                                     Width="90"
+                                     Margin="{StaticResource GapBottom2}"
+                                     HorizontalAlignment="Left"
+                                     MaxLength="5"
+                                     AutomationProperties.AutomationId="QuickPortTextBox"
+                                     AutomationProperties.Name="Quick connect port"
+                                     AutomationProperties.HelpText="Port for this unsaved connection."
+                                     ToolTip="Port"
+                                     Text="22"
+                                     KeyDown="QuickHost_KeyDown" />
+                            <TextBlock Grid.Row="4"
+                                       Margin="0,0,12,8"
+                                       VerticalAlignment="Center"
+                                       Text="Username" />
+                            <TextBox x:Name="QuickUsername"
+                                     Grid.Row="4"
+                                     Grid.Column="1"
+                                     Margin="{StaticResource GapBottom2}"
+                                     MaxLength="4096"
+                                     AutomationProperties.AutomationId="QuickUsernameTextBox"
+                                     AutomationProperties.Name="Quick connect username"
+                                     AutomationProperties.HelpText="Optional username for this unsaved connection."
+                                     ToolTip="Username (optional)"
+                                     KeyDown="QuickHost_KeyDown" />
+                            <DockPanel Grid.Row="5"
+                                       Grid.ColumnSpan="2"
+                                       Margin="{StaticResource GapTop2}"
+                                       LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left"
+                                           Style="{StaticResource TextCaption}"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           VerticalAlignment="Center"
+                                           Text="Enter opens · Esc closes" />
+                                <Button DockPanel.Dock="Right"
+                                        AutomationProperties.AutomationId="QuickConnectButton"
+                                        AutomationProperties.Name="Open quick connection"
+                                        AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Content="Open"
+                                        Click="QuickConnect_Click" />
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </Popup>
 
-                    <Button Grid.Column="4"
-                            Margin="10,0,0,0"
-                            AutomationProperties.AutomationId="QuickConnectButton"
-                            AutomationProperties.Name="Open quick connection"
-                            AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
-                            Style="{StaticResource AccentButtonStyle}"
-                            Content="Open"
-                            Click="QuickConnect_Click" />
-                </Grid>
-                <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
-                    <Button x:Name="StartPageButton" Content="Start" Click="StartPage_Click" Margin="0,0,8,0" AutomationProperties.Name="Open Start page" />
-                    <Button x:Name="OpenSessionsButton" Content="Sessions…" Click="OpenSessions_Click" Margin="0,0,12,0" AutomationProperties.Name="Find open sessions" />
-                    <TextBlock Text="Quick Send" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold" />
-                    <ComboBox x:Name="QuickSendText" Width="350" IsEditable="True" IsTextSearchEnabled="False"
-                              VirtualizingStackPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
-                              KeyDown="QuickSend_KeyDown" AutomationProperties.Name="Quick Send text or key"
-                              AutomationProperties.HelpText="Enter text to submit a command, or choose a named key such as Ctrl+C."
-                              ToolTip="Text followed by Enter, a named key, or a script directive" />
-                    <CheckBox x:Name="QuickSendAll" Content="Send to all" Margin="12,0" VerticalAlignment="Center"
-                              AutomationProperties.Name="Quick Send to all connected sessions" />
-                    <Button x:Name="QuickSendButton" Content="Send" Click="QuickSend_Click"
-                            AutomationProperties.Name="Quick Send" />
-                    <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="8,0,0,0" IsEnabled="False"
-                            Click="CancelQuickSend_Click" AutomationProperties.Name="Cancel Quick Send" />
-                </WrapPanel>
-            </StackPanel>
+                <StackPanel Grid.Column="3"
+                            Margin="{StaticResource GapLeft2}"
+                            Orientation="Horizontal">
+                    <Button x:Name="StartPageButton" Content="Start" Click="StartPage_Click" Margin="{StaticResource GapRight2}" AutomationProperties.Name="Open Start page" />
+                    <Button x:Name="OpenSessionsButton" Content="Sessions…" Click="OpenSessions_Click" AutomationProperties.Name="Find open sessions" />
+                </StackPanel>
+            </Grid>
         </Border>
 
         <StatusBar DockPanel.Dock="Bottom"
@@ -816,6 +879,17 @@
                 <TextBlock x:Name="WorkspaceText" />
             </StatusBarItem>
             <Separator />
+            <StatusBarItem ToolTip="Show or hide the send bar">
+                <Button Style="{StaticResource IconButtonSmallStyle}"
+                        x:Name="SendBarToggleButton"
+                        AutomationProperties.AutomationId="SendBarToggleButton"
+                        AutomationProperties.Name="Show or hide send bar"
+                        AutomationProperties.HelpText="Toggle the Quick Send bar below the terminals."
+                        Click="ToggleSendBar_Click">
+                    <TextBlock Style="{StaticResource IconGlyph}"
+                               Text="&#xE724;" />
+                </Button>
+            </StatusBarItem>
             <StatusBarItem ToolTip="Command palette (Ctrl+Shift+P)">
                 <Button Style="{StaticResource IconButtonSmallStyle}"
                         AutomationProperties.AutomationId="CommandPaletteAccessButton"
@@ -957,6 +1031,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <Grid x:Name="SessionHeader" Grid.Row="0"
@@ -1316,6 +1391,48 @@
                             Panel.ZIndex="500"
                             Visibility="Collapsed" />
                 </Grid>
+
+                <Border x:Name="SendBar"
+                        Grid.Row="2"
+                        Padding="10,6"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Visibility="Collapsed"
+                        AutomationProperties.AutomationId="SendBar"
+                        AutomationProperties.Name="Send bar">
+                    <DockPanel x:Name="SendBarContent">
+                        <Button Style="{StaticResource IconButtonSmallStyle}"
+                                DockPanel.Dock="Right"
+                                Margin="{StaticResource GapLeft2}"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="CloseSendBarButton"
+                                AutomationProperties.Name="Hide send bar"
+                                ToolTip="Hide send bar"
+                                Click="CloseSendBar_Click">
+                            <TextBlock Style="{StaticResource IconGlyph}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       Text="&#xE711;" />
+                        </Button>
+                        <WrapPanel x:Name="SendBarControls" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource TextBodyStrong}"
+                                       Text="Send"
+                                       VerticalAlignment="Center"
+                                       Margin="{StaticResource GapRight2}" />
+                            <ComboBox x:Name="QuickSendText" Width="350" IsEditable="True" IsTextSearchEnabled="False"
+                                      VirtualizingStackPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
+                                      KeyDown="QuickSend_KeyDown" AutomationProperties.Name="Quick Send text or key"
+                                      AutomationProperties.HelpText="Enter text to submit a command, or choose a named key such as Ctrl+C."
+                                      ToolTip="Text followed by Enter, a named key, or a script directive" />
+                            <CheckBox x:Name="QuickSendAll" Content="Send to all" Margin="12,0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="Quick Send to all connected sessions" />
+                            <Button x:Name="QuickSendButton" Content="Send" Click="QuickSend_Click"
+                                    AutomationProperties.Name="Quick Send" />
+                            <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="{StaticResource GapLeft2}" IsEnabled="False"
+                                    Click="CancelQuickSend_Click" AutomationProperties.Name="Cancel Quick Send" />
+                        </WrapPanel>
+                    </DockPanel>
+                </Border>
             </Grid>
         </Grid>
         </DockPanel>
