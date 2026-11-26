@@ -492,11 +492,13 @@ internal static partial class Program
         bool includeInBatch,
         TimeSpan timeout)
     {
+        await RevealProfileFieldAsync(dialog, "ProfileNameTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfileNameTextBox",
             name,
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfileHostTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfileHostTextBox",
@@ -508,26 +510,31 @@ internal static partial class Program
             "ProfileProtocolComboBox",
             protocol.ToString(),
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfilePortTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfilePortTextBox",
             port.ToString(System.Globalization.CultureInfo.InvariantCulture),
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfileUsernameTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfileUsernameTextBox",
             username,
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfileArgumentsTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfileArgumentsTextBox",
             arguments,
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfileStartupScriptTextBox", timeout);
         await SetAutomationValueByIdAsync(
             dialog,
             "ProfileStartupScriptTextBox",
             startupScript,
             timeout);
+        await RevealProfileFieldAsync(dialog, "ProfileStartupScriptDelayTextBox", timeout);
         await SetAutomationValueByIdAsync(dialog, "ProfileStartupScriptDelayTextBox", "0.25", timeout);
         await SetProfileToggleAsync(
             dialog,
@@ -567,6 +574,7 @@ internal static partial class Program
         };
         foreach (var (automationId, expected) in values)
         {
+            await RevealProfileFieldAsync(dialog, automationId, timeout);
             var observed = await ReadAutomationValueByIdAsync(
                 dialog,
                 automationId,
@@ -606,6 +614,47 @@ internal static partial class Program
             timeout);
     }
 
+    /// <summary>
+    /// Server properties are grouped into sections; select the section that
+    /// hosts a field before reading or changing it.
+    /// </summary>
+    private static async Task RevealProfileFieldAsync(
+        IntPtr dialog,
+        string fieldAutomationId,
+        TimeSpan timeout)
+    {
+        var sectionAutomationId = fieldAutomationId switch
+        {
+            "ProfileNameTextBox" or "ProfileFolderComboBox" or
+                "ProfileHostTextBox" or "ProfileProtocolComboBox" or
+                "ProfilePortTextBox" or "ProfileUsernameTextBox" =>
+                "ProfileConnectionSection",
+            "ProfileAutoLoginCheckBox" or "ProfileAutoLoginDelayTextBox" =>
+                "ProfileAuthenticationSection",
+            "ProfileStartupScriptTextBox" or
+                "ProfileStartupScriptDelayTextBox" =>
+                "ProfileAutomationSection",
+            "ProfileBackendComboBox" or "ProfilePuttySessionTextBox" or
+                "ProfileArgumentsTextBox" or
+                "ProfileCommandPreviewTextBox" or
+                "ProfileAutoReconnectCheckBox" or
+                "ProfileIncludeInBatchCheckBox" =>
+                "ProfileAdvancedSection",
+            _ => null,
+        };
+        if (sectionAutomationId is null)
+        {
+            return;
+        }
+
+        var section = await WaitForAutomationElementByIdAsync(
+            dialog,
+            sectionAutomationId,
+            ControlType.ListItem,
+            timeout);
+        SelectAutomationElement(section);
+    }
+
     private static async Task<string[]> ReadProfileEditorFieldNamesAsync(
         IntPtr dialog,
         TimeSpan timeout)
@@ -632,6 +681,7 @@ internal static partial class Program
         var names = new List<string>(fields.Length);
         foreach (var (automationId, controlType) in fields)
         {
+            await RevealProfileFieldAsync(dialog, automationId, timeout);
             var field = await WaitForAutomationElementByIdAsync(
                 dialog,
                 automationId,
@@ -657,6 +707,7 @@ internal static partial class Program
         string itemName,
         TimeSpan timeout)
     {
+        await RevealProfileFieldAsync(dialog, comboAutomationId, timeout);
         var combo = await WaitForAutomationElementByIdAsync(
             dialog,
             comboAutomationId,
@@ -844,6 +895,7 @@ internal static partial class Program
         string automationId,
         TimeSpan timeout)
     {
+        await RevealProfileFieldAsync(dialog, automationId, timeout);
         var combo = await WaitForAutomationElementByIdAsync(
             dialog,
             automationId,
@@ -858,6 +910,7 @@ internal static partial class Program
         bool enabled,
         TimeSpan timeout)
     {
+        await RevealProfileFieldAsync(dialog, automationId, timeout);
         var checkbox = await WaitForAutomationElementByIdAsync(
             dialog,
             automationId,
@@ -892,6 +945,7 @@ internal static partial class Program
         bool enabled,
         TimeSpan timeout)
     {
+        await RevealProfileFieldAsync(dialog, automationId, timeout);
         var expected = enabled ? ToggleState.On : ToggleState.Off;
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using NmTputty.App.Services;
 using NmTputty.Core.Automation;
 using NmTputty.Core.Models;
@@ -17,6 +18,8 @@ public partial class ProfileEditorWindow : Window
     private readonly CancellationTokenSource _loadCancellation = new();
     private IReadOnlyList<ConnectionSourceItem> _savedSessions = [];
     private bool _updatingSessionChoices;
+    private readonly FrameworkElement[] _sectionPanels;
+    private readonly Dictionary<char, (ProfileEditorSection Section, Control Owner)> _sectionAccessKeys = [];
 
     public ProfileEditorWindow(
         ConnectionProfile source,
@@ -32,6 +35,9 @@ public partial class ProfileEditorWindow : Window
         _terminalBackends = terminalBackends ??
             throw new ArgumentNullException(nameof(terminalBackends));
         InitializeComponent();
+        _sectionPanels = [ConnectionPanel, AuthenticationPanel, AutomationPanel, AdvancedPanel];
+        BackendLabel.Target = BackendPicker.BackendComboBox;
+        IndexSectionAccessKeys();
         PuttySessionText.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
         Profile = source.Copy();
         ProtocolCombo.ItemsSource = ConnectionProtocolOption.All;
@@ -90,6 +96,44 @@ public partial class ProfileEditorWindow : Window
     public ConnectionProfile Profile { get; }
     public ProfileCredentialChange CredentialChange { get; private set; }
     public CredentialLease? Credential { get; private set; }
+
+    /// <summary>The section whose fields are currently shown.</summary>
+    internal ProfileEditorSection SelectedSection
+    {
+        get => SectionList.SelectedIndex < 0
+            ? ProfileEditorSection.Connection
+            : (ProfileEditorSection)SectionList.SelectedIndex;
+        set => SectionList.SelectedIndex = (int)value;
+    }
+
+    /// <summary>Returns the section that hosts a field of this editor.</summary>
+    internal ProfileEditorSection SectionOf(DependencyObject field)
+    {
+        for (DependencyObject? current = field; current is not null;
+             current = LogicalTreeHelper.GetParent(current) ??
+                 (current is System.Windows.Media.Visual
+                     ? System.Windows.Media.VisualTreeHelper.GetParent(current)
+                     : null))
+        {
+            var index = Array.IndexOf(_sectionPanels, current);
+            if (index >= 0)
+            {
+                return (ProfileEditorSection)index;
+            }
+        }
+
+        throw new ArgumentException("The field is not part of a profile section.", nameof(field));
+    }
+
+    /// <summary>
+    /// Shows the section containing a field and moves keyboard focus to it.
+    /// </summary>
+    internal void RevealField(Control field)
+    {
+        SelectedSection = SectionOf(field);
+        UpdateLayout();
+        field.Focus();
+    }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -332,12 +376,171 @@ public partial class ProfileEditorWindow : Window
 
     private void ShowValidation(string message, Control control)
     {
+        SelectedSection = SectionOf(control);
+        UpdateLayout();
         AppMessageBox.Show(this, message, "Server properties", MessageBoxButton.OK, MessageBoxImage.Information);
-        control.Focus();
+        RevealField(control);
+    }
+
+    private void SectionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_sectionPanels is null)
+        {
+            return;
+        }
+
+        if (SectionList.SelectedIndex < 0)
+        {
+            SectionList.SelectedIndex = e.RemovedItems.Count > 0
+                ? SectionList.Items.IndexOf(e.RemovedItems[0])
+                : 0;
+            return;
+        }
+
+        for (var index = 0; index < _sectionPanels.Length; index++)
+        {
+            _sectionPanels[index].Visibility = index == SectionList.SelectedIndex
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (HandleSectionKey(e.Key, e.SystemKey, Keyboard.Modifiers))
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Handles Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown and Ctrl+PageUp
+    /// section switching, and Alt access keys owned by hidden sections.
+    /// </summary>
+    internal bool HandleSectionKey(Key key, Key systemKey, ModifierKeys modifiers)
+    {
+        var step = (key, modifiers) switch
+        {
+            (Key.Tab, ModifierKeys.Control) => 1,
+            (Key.Tab, ModifierKeys.Control | ModifierKeys.Shift) => -1,
+            (Key.PageDown, ModifierKeys.Control) => 1,
+            (Key.PageUp, ModifierKeys.Control) => -1,
+            _ => 0,
+        };
+        if (step != 0)
+        {
+            var count = _sectionPanels.Length;
+            SelectedSection = (ProfileEditorSection)(((int)SelectedSection + step + count) % count);
+            UpdateLayout();
+            FocusFirstField(_sectionPanels[(int)SelectedSection]);
+            return true;
+        }
+
+        // Access keys only reach visible elements, so an Alt+key owned by a
+        // field in another section first reveals that section.
+        if (key != Key.System ||
+            modifiers != ModifierKeys.Alt ||
+            systemKey is < Key.A or > Key.Z ||
+            !_sectionAccessKeys.TryGetValue(
+                (char)('a' + (systemKey - Key.A)),
+                out var target) ||
+            target.Section == SelectedSection)
+        {
+            return false;
+        }
+
+        SelectedSection = target.Section;
+        UpdateLayout();
+        switch (target.Owner)
+        {
+            case Label { Target: Control labelled }:
+                labelled.Focus();
+                break;
+            case CheckBox check when check.IsEnabled:
+                check.Focus();
+                check.IsChecked = check.IsChecked != true;
+                break;
+        }
+
+        return true;
+    }
+
+    private void IndexSectionAccessKeys()
+    {
+        for (var index = 0; index < _sectionPanels.Length; index++)
+        {
+            foreach (var owner in LogicalDescendants(_sectionPanels[index]).OfType<Control>())
+            {
+                if (owner is Label or CheckBox &&
+                    owner is ContentControl { Content: string text } &&
+                    TryGetAccessKey(text, out var key))
+                {
+                    // Add rejects duplicates: every access key must be unique across
+                    // sections so a hidden field can be revealed unambiguously.
+                    _sectionAccessKeys.Add(key, ((ProfileEditorSection)index, owner));
+                }
+            }
+        }
+    }
+
+    private static void FocusFirstField(DependencyObject panel)
+    {
+        LogicalDescendants(panel)
+            .OfType<Control>()
+            .FirstOrDefault(control =>
+                control.Focusable && control.IsEnabled && control.IsVisible)
+            ?.Focus();
+    }
+
+    private static IEnumerable<DependencyObject> LogicalDescendants(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            yield return child;
+            foreach (var descendant in LogicalDescendants(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the WPF access key marked by a single underscore in a caption.
+    /// </summary>
+    internal static bool TryGetAccessKey(string caption, out char key)
+    {
+        for (var index = 0; index < caption.Length - 1; index++)
+        {
+            if (caption[index] != '_')
+            {
+                continue;
+            }
+
+            if (caption[index + 1] == '_')
+            {
+                index++;
+                continue;
+            }
+
+            key = char.ToLowerInvariant(caption[index + 1]);
+            return true;
+        }
+
+        key = default;
+        return false;
     }
 
     private sealed record FolderOption(Guid? Id, string Name)
     {
         public override string ToString() => Name;
     }
+}
+
+/// <summary>The sections of the server properties editor, in display order.</summary>
+internal enum ProfileEditorSection
+{
+    Connection,
+    Authentication,
+    Automation,
+    Advanced,
 }

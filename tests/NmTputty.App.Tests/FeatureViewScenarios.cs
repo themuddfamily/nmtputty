@@ -178,6 +178,7 @@ internal static class FeatureViewScenarios
         main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         CheckTreeDoubleClick();
         CheckUnifiedSettings();
+        ProfileEditorViewScenarios.RunAll();
         CheckModalSaves(source);
         Console.WriteLine("PASS private-desktop WPF picker, credential clearing, modal saves, Ctrl-drop, multi-selection, bottom tabs and command-reference checks");
     }
