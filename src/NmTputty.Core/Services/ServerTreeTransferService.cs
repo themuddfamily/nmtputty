@@ -158,6 +158,11 @@ public sealed class ServerTreeTransferService
                 workspaceNode.Deserialize<WorkspaceDocument>(SerializerOptions)
                 ?? throw new InvalidDataException(
                     "The server-tree transfer payload could not be read.");
+            foreach (var folder in document.Folders)
+            {
+                folder.Color = FolderColorTags.Normalize(folder.Color);
+            }
+
             foreach (var profile in document.Profiles)
             {
                 profile.AutoLoginEnabled = false;
@@ -280,6 +285,7 @@ public sealed class ServerTreeTransferService
             ParentId = folder.ParentId,
             Name = folder.Name,
             IsExpanded = folder.IsExpanded,
+            Color = folder.Color,
         };
     }
 

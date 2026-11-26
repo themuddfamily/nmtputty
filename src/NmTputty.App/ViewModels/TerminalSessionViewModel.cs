@@ -17,6 +17,7 @@ public sealed class TerminalSessionViewModel : ObservableObject
     private string _terminalWindowTitle = string.Empty;
     private string _status = "Starting";
     private bool _includeInBroadcast = true;
+    private FolderColorTag _colorTag;
     private long _operationGeneration = 1;
     private long _lastLifecycleOperationGeneration;
 
@@ -157,6 +158,35 @@ public sealed class TerminalSessionViewModel : ObservableObject
         get => _includeInBroadcast;
         set => SetProperty(ref _includeInBroadcast, value);
     }
+
+    /// <summary>Segoe Fluent/MDL2 glyph for the session's protocol.</summary>
+    public string ProtocolGlyph => ConnectionProtocolGlyphs.For(Profile.Protocol);
+
+    /// <summary>Protocol and terminal backend, for example "SSH · PuTTY".</summary>
+    public string ConnectionDescription =>
+        $"{ConnectionProtocolOption.For(Profile.Protocol).DisplayName} · " +
+        (BuiltInTerminalBackends.Select(Profile).Backend?.DisplayName ?? "Terminal");
+
+    /// <summary>
+    /// The colour tag inherited from the saved server's folder, or
+    /// <see cref="FolderColorTag.None"/> for unfiled and temporary sessions.
+    /// </summary>
+    public FolderColorTag ColorTag
+    {
+        get => _colorTag;
+        set
+        {
+            if (SetProperty(ref _colorTag, FolderColorTags.Normalize(value)))
+            {
+                OnPropertyChanged(nameof(ColorTagLabel));
+            }
+        }
+    }
+
+    /// <summary>Accessible name of the tab's colour stripe.</summary>
+    public string ColorTagLabel => _colorTag == FolderColorTag.None
+        ? string.Empty
+        : $"{_colorTag} folder tag";
 
     internal TerminalAutomationDeliveryStatus SendAutomationText(
         long expectedGeneration,

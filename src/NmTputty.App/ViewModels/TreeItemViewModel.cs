@@ -27,6 +27,7 @@ public sealed class TreeItemViewModel : ObservableObject
     private bool? _isBatchSelected;
     private TreeDropIndicator _dropIndicator;
     private int _openSessionCount;
+    private FolderColorTag _colorTag;
     private readonly bool _persistExpansion;
 
     public TreeItemViewModel(
@@ -36,6 +37,7 @@ public sealed class TreeItemViewModel : ObservableObject
         TreeSearchMatchKind searchMatchKind = TreeSearchMatchKind.None)
     {
         Folder = folder;
+        _colorTag = FolderColorTags.Normalize(folder.Color);
         _isExpanded = isExpanded ?? folder.IsExpanded;
         _persistExpansion = persistExpansion;
         SearchMatchKind = searchMatchKind;
@@ -85,6 +87,23 @@ public sealed class TreeItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// A folder's own colour tag, shown as a swatch in the tree. Servers keep
+    /// <see cref="FolderColorTag.None"/>; their inherited tag shows on tabs.
+    /// </summary>
+    public FolderColorTag ColorTag
+    {
+        get => _colorTag;
+        set
+        {
+            var tag = Folder is null ? FolderColorTag.None : FolderColorTags.Normalize(value);
+            if (SetProperty(ref _colorTag, tag))
+            {
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+    }
+
     /// <summary>True while at least one tab is open for this saved server.</summary>
     public bool IsOpen => _openSessionCount > 0;
 
@@ -92,9 +111,10 @@ public sealed class TreeItemViewModel : ObservableObject
     /// Hover summary: host, user, port and protocol for a server, or the item
     /// count for a folder. Never includes credentials, scripts or arguments.
     /// </summary>
-    public string ToolTipText => Profile is null
+    public string ToolTipText => (Profile is null
         ? $"{Name}\n{Detail}"
-        : BuildProfileToolTip(Profile, _openSessionCount);
+        : BuildProfileToolTip(Profile, _openSessionCount)) +
+        (_colorTag == FolderColorTag.None ? string.Empty : $"\nColour tag: {_colorTag}");
 
     public TreeSearchMatchKind SearchMatchKind { get; }
 

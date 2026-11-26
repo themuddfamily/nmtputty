@@ -179,7 +179,8 @@ public sealed class ConnectionTreeOperations
                     ? root.ParentId
                     : idMap[folder.ParentId!.Value],
                 Name = folder.Name,
-                IsExpanded = folder.IsExpanded
+                IsExpanded = folder.IsExpanded,
+                Color = folder.Color,
             })
             .ToArray();
         var duplicatedProfiles = profiles

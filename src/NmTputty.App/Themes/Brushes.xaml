@@ -21,4 +21,16 @@
     <SolidColorBrush x:Key="PressedSurfaceBrush" Color="#D5DCE6" />
     <SolidColorBrush x:Key="DisabledTextBrush" Color="#9AA3B0" />
     <SolidColorBrush x:Key="TabActiveIndicatorBrush" Color="#2F6FED" />
+
+    <!--
+        Folder colour tag tokens (workspace schema 12). Fixed mid-tone hues that
+        read on light and dark surfaces; views reference them only through
+        FolderTagSwatchStyle, keyed by FolderColorTag.
+    -->
+    <SolidColorBrush x:Key="FolderTagRedBrush" Color="#D13438" />
+    <SolidColorBrush x:Key="FolderTagOrangeBrush" Color="#CA5010" />
+    <SolidColorBrush x:Key="FolderTagYellowBrush" Color="#C19C00" />
+    <SolidColorBrush x:Key="FolderTagGreenBrush" Color="#498205" />
+    <SolidColorBrush x:Key="FolderTagBlueBrush" Color="#0078D4" />
+    <SolidColorBrush x:Key="FolderTagPurpleBrush" Color="#8764B8" />
 </ResourceDictionary>

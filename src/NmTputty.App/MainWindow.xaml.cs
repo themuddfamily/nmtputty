@@ -255,7 +255,11 @@ public partial class MainWindow : Window
             ? $"Portable · {_store.FilePath}"
             : _store.FilePath;
         RebuildTree();
-        Sessions.CollectionChanged += (_, _) => RefreshTreeOpenIndicators();
+        Sessions.CollectionChanged += (_, _) =>
+        {
+            RefreshTreeOpenIndicators();
+            RefreshSessionColorTags();
+        };
         Sessions.CollectionChanged += (_, _) =>
         {
             SessionNavigator.IsEnabled = Sessions.Count > 0;
@@ -455,18 +459,19 @@ public partial class MainWindow : Window
 
         if (_selectedTreeItem?.Folder is ConnectionFolder folder)
         {
-            var prompt = new PromptWindow("Rename folder", "Folder name:", folder.Name)
+            var properties = new FolderPropertiesWindow(folder.Name, folder.Color)
             {
                 Owner = this
             };
-            if (prompt.ShowDialog() != true)
+            if (properties.ShowDialog() != true)
             {
                 return;
             }
 
-            if (!await RenameSavedFolderAsync(
+            if (!await UpdateSavedFolderAsync(
                 folder.Id,
-                prompt.Value))
+                properties.FolderName,
+                properties.ColorTag))
             {
                 RebuildTree();
                 return;
@@ -6544,6 +6549,7 @@ public partial class MainWindow : Window
 
         RefreshBatchSelection();
         RefreshTreeOpenIndicators();
+        RefreshSessionColorTags();
         _highlightedTreeIds.IntersectWith(EnumerateTreeNodes(TreeRoots).Select(TreeItemId));
         if (_highlightedTreeIds.Count == 0 && selectedItemId is Guid selectedId) _highlightedTreeIds.Add(selectedId);
         SetTreeHighlights(_highlightedTreeIds.ToArray());
@@ -6568,6 +6574,46 @@ public partial class MainWindow : Window
             {
                 node.OpenSessionCount = openCounts.GetValueOrDefault(profile.Id);
             }
+        }
+    }
+
+    /// <summary>
+    /// Gives each open tab the colour tag inherited from its saved server's
+    /// folder. Runs on every tree rebuild (folder edits, moves, imports) and
+    /// whenever a tab opens. Temporary sessions stay untagged.
+    /// </summary>
+    /// <summary>
+    /// The "+" button after the last tab runs the Quick connect command by
+    /// its stable ID, so it follows wherever Quick connect is presented.
+    /// </summary>
+    private void NewSessionTab_Click(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        e.Handled = true;
+        BuildCommandPaletteCommands()
+            .FirstOrDefault(command => command.Descriptor.Id == ShellCommandIds.ServerQuickConnectFocus)
+            ?.Execute();
+    }
+
+    private void RefreshSessionColorTags()
+    {
+        var foldersById = new Dictionary<Guid, ConnectionFolder>();
+        foreach (var folder in _document.Folders)
+        {
+            foldersById.TryAdd(folder.Id, folder);
+        }
+
+        var savedFolderIds = new Dictionary<Guid, Guid?>();
+        foreach (var profile in _document.Profiles)
+        {
+            savedFolderIds.TryAdd(profile.Id, profile.FolderId);
+        }
+
+        foreach (var session in Sessions)
+        {
+            session.ColorTag = savedFolderIds.TryGetValue(session.Profile.Id, out var folderId)
+                ? FolderColorTags.Resolve(folderId, foldersById)
+                : FolderColorTag.None;
         }
     }
 
@@ -6901,16 +6947,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<bool> RenameSavedFolderAsync(
+    private async Task<bool> UpdateSavedFolderAsync(
         Guid folderId,
-        string name)
+        string name,
+        FolderColorTag color)
     {
         try
         {
-            await _treeCommit.RenameFolderAsync(
+            await _treeCommit.UpdateFolderAsync(
                 _document,
                 folderId,
                 name,
+                color,
                 CreateExpandedFolderPreferences(_document.Folders));
             StatusText.Text = "Saved";
             return true;

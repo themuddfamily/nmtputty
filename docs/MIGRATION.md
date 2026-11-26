@@ -87,6 +87,14 @@ sensitive, keep both the source XML and any NMT PuTTY tree export private.
 
 ## Upgrading an existing NMT PuTTY workspace
 
+Workspace schema 12 adds an optional colour tag to each folder (`color`:
+`red`, `orange`, `yellow`, `green`, `blue` or `purple`). Servers and nested
+folders inherit the nearest tagged folder; the tag is shown as a stripe on
+session tabs and a swatch in the server tree. Schema 11 and older folders load
+untagged, and untagged folders omit the field, so server-tree exports without
+tags stay readable by earlier versions. Schema 11 added semantic palette
+tokens to custom themes. The first successful save writes schema 12.
+
 Workspace schema 10 adds an independent startup-script delay and optional
 global fixed-interval reconnect. Older workspaces retain zero script delay
 and keep global reconnect off. Existing profile reconnect choices continue

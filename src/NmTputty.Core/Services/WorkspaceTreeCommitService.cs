@@ -596,6 +596,59 @@ public sealed class WorkspaceTreeCommitService
         }
     }
 
+    /// <summary>
+    /// Renames a folder and sets its colour tag in one saved transaction,
+    /// restoring both on failure.
+    /// </summary>
+    public async Task UpdateFolderAsync(
+        WorkspaceDocument target,
+        Guid folderId,
+        string name,
+        FolderColorTag color,
+        ShellPreferences? preparedShellPreferences = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(name);
+        if (!Enum.IsDefined(color))
+        {
+            throw new ArgumentOutOfRangeException(nameof(color), color, null);
+        }
+
+        using var transaction = await _transactions
+            .EnterAsync(cancellationToken)
+            .ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var folder = target.Folders.SingleOrDefault(item => item.Id == folderId)
+            ?? throw new InvalidOperationException(
+                "The folder does not exist.");
+        var previousName = folder.Name;
+        var previousColor = folder.Color;
+        var previousShellPreferences = target.ShellPreferences;
+
+        try
+        {
+            folder.Name = name;
+            folder.Color = color;
+            if (preparedShellPreferences is not null)
+            {
+                target.ShellPreferences = preparedShellPreferences;
+            }
+
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store
+                .SaveAsync(target, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            folder.Name = previousName;
+            folder.Color = previousColor;
+            target.ShellPreferences = previousShellPreferences;
+            throw;
+        }
+    }
+
     public async Task<PuttySessionRefreshResult> RefreshPuttySessionsAsync(
         WorkspaceDocument target,
         IEnumerable<ConnectionProfile> importedProfiles,
@@ -702,6 +755,7 @@ public sealed class WorkspaceTreeCommitService
             ParentId = source.ParentId,
             Name = source.Name,
             IsExpanded = source.IsExpanded,
+            Color = source.Color,
         };
     }
 
@@ -712,6 +766,7 @@ public sealed class WorkspaceTreeCommitService
         target.ParentId = source.ParentId;
         target.Name = source.Name;
         target.IsExpanded = source.IsExpanded;
+        target.Color = source.Color;
     }
 
     private static void ValidateUniqueTreeIds(

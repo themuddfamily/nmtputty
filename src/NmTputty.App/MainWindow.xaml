@@ -50,15 +50,25 @@
                 </Grid>
                 <Grid Grid.Column="2" Margin="0,0,2,0">
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <!-- Folder colour tag swatch (collapsed when untagged). -->
+                    <Border Style="{StaticResource FolderTagSwatchStyle}"
+                            Width="8"
+                            Height="8"
+                            Margin="{StaticResource GapRight1}"
+                            VerticalAlignment="Center"
+                            CornerRadius="2"
+                            AutomationProperties.Name="{Binding ColorTag}" />
                     <TextBlock Style="{StaticResource TextBodyStrong}"
+                               Grid.Column="1"
                                VerticalAlignment="Center"
                                Text="{Binding Name}"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Style="{StaticResource TextCaption}"
-                               Grid.Column="1"
+                               Grid.Column="2"
                                MaxWidth="90"
                                Margin="7,0,0,0"
                                VerticalAlignment="Center"
@@ -906,9 +916,9 @@
                                 <MenuItem Header="Add server…" Click="AddServer_Click" />
                                 <MenuItem Header="Add folder…" Click="AddFolder_Click" />
                                 <MenuItem x:Name="RenameFolderContextMenu"
-                                          Header="Rename folder…"
+                                          Header="Folder properties…"
                                           AutomationProperties.AutomationId="RenameFolderContextMenuItem"
-                                          AutomationProperties.Name="Rename selected folder"
+                                          AutomationProperties.Name="Rename or colour-tag selected folder"
                                           Visibility="Collapsed"
                                           Click="Edit_Click" />
                                 <MenuItem x:Name="MoveTreeItemContextMenu"
@@ -959,6 +969,7 @@
                     <ScrollViewer Grid.Column="0"
                                   HorizontalScrollBarVisibility="Auto"
                                   VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal">
                         <ListBox x:Name="SessionStrip"
                                  AllowDrop="True"
                                  AutomationProperties.AutomationId="SessionTabList"
@@ -985,14 +996,33 @@
                                     <Grid MouseRightButtonUp="SessionTab_MouseRightButtonUp">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
+                                        <!-- Folder colour tag: a stripe along the tab's left edge (outside the tab padding). -->
+                                        <Border x:Name="SessionTabColorTag"
+                                                Style="{StaticResource FolderTagSwatchStyle}"
+                                                Width="3"
+                                                Margin="-12,-3,9,-3"
+                                                AutomationProperties.AutomationId="SessionTabColorTag"
+                                                AutomationProperties.Name="{Binding ColorTagLabel}" />
                                         <Ellipse Style="{StaticResource TabStatusDotStyle}"
+                                                 Grid.Column="1"
                                                  ToolTip="{Binding Status}"
                                                  AutomationProperties.Name="{Binding TabVisualStateLabel}"
                                                  AutomationProperties.HelpText="{Binding TabAutomationHelpText}" />
-                                        <StackPanel Grid.Column="1"
+                                        <TextBlock Style="{StaticResource IconGlyph}"
+                                                   Grid.Column="2"
+                                                   Margin="{StaticResource GapRight2}"
+                                                   FontSize="{StaticResource FontSizeCaption}"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   Text="{Binding ProtocolGlyph}"
+                                                   ToolTip="{Binding ConnectionDescription}"
+                                                   AutomationProperties.AutomationId="SessionTabProtocolGlyph"
+                                                   AutomationProperties.Name="{Binding ConnectionDescription}" />
+                                        <StackPanel Grid.Column="3"
                                                     VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}"
                                                        TextTrimming="CharacterEllipsis" />
@@ -1015,7 +1045,7 @@
                                             </TextBlock>
                                         </StackPanel>
                                         <Button Style="{StaticResource IconButtonSmallStyle}"
-                                                Grid.Column="2"
+                                                Grid.Column="4"
                                                 Margin="{StaticResource GapLeft2}"
                                                 Tag="{Binding}"
                                                 ToolTip="Close session"
@@ -1031,6 +1061,21 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+                        <!-- New session: runs the Quick connect command (ShellCommandIds.ServerQuickConnectFocus). -->
+                        <Button x:Name="NewSessionTabButton"
+                                Style="{StaticResource IconButtonSmallStyle}"
+                                Margin="{StaticResource GapLeft2}"
+                                VerticalAlignment="Center"
+                                ToolTip="New session (Quick connect)"
+                                AutomationProperties.AutomationId="NewSessionTabButton"
+                                AutomationProperties.Name="New session"
+                                AutomationProperties.HelpText="Open Quick connect to start a new terminal session."
+                                Click="NewSessionTab_Click">
+                            <TextBlock Style="{StaticResource IconGlyph}"
+                                       FontSize="{StaticResource FontSizeCaption}"
+                                       Text="&#xE710;" />
+                        </Button>
+                        </StackPanel>
                     </ScrollViewer>
                     <StackPanel Grid.Column="1"
                                 Margin="8,2,8,2"
@@ -1070,11 +1115,25 @@
                                         <Grid MinWidth="182">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
+                                            <Border Style="{StaticResource FolderTagSwatchStyle}"
+                                                    Width="3"
+                                                    Margin="{StaticResource GapRight1}"
+                                                    AutomationProperties.Name="{Binding ColorTagLabel}" />
                                             <Ellipse Style="{StaticResource TabStatusDotStyle}"
+                                                     Grid.Column="1"
                                                      ToolTip="{Binding Status}" />
-                                            <StackPanel Grid.Column="1"
+                                            <TextBlock Style="{StaticResource IconGlyph}"
+                                                       Grid.Column="2"
+                                                       Margin="{StaticResource GapRight2}"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                                       Text="{Binding ProtocolGlyph}"
+                                                       ToolTip="{Binding ConnectionDescription}" />
+                                            <StackPanel Grid.Column="3"
                                                         VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}"
                                                            TextTrimming="CharacterEllipsis" />

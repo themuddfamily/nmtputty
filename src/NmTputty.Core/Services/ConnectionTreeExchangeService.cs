@@ -268,7 +268,8 @@ public sealed class ConnectionTreeExchangeService
                 ? folderIdMap[parentId]
                 : targetFolderId,
             Name = folder.Name.Trim(),
-            IsExpanded = folder.IsExpanded
+            IsExpanded = folder.IsExpanded,
+            Color = FolderColorTags.Normalize(folder.Color),
         }).ToArray();
         var profiles = document.Profiles.Select(profile =>
         {
@@ -393,7 +394,8 @@ public sealed class ConnectionTreeExchangeService
             Id = folder.Id,
             ParentId = folder.ParentId,
             Name = folder.Name,
-            IsExpanded = folder.IsExpanded
+            IsExpanded = folder.IsExpanded,
+            Color = folder.Color,
         };
     }
 

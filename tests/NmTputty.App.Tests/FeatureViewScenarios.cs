@@ -176,6 +176,7 @@ internal static class FeatureViewScenarios
         CheckUnifiedSettings();
         MenuStructureScenarios.RunAll();
         ServerTreePresentationScenarios.RunAll();
+        SessionTabPresentationScenarios.RunAll();
         ProfileEditorViewScenarios.RunAll();
         CheckModalSaves(source);
         Console.WriteLine("PASS private-desktop WPF picker, credential clearing, modal saves, Ctrl-drop, multi-selection, bottom tabs and command-reference checks");

@@ -839,6 +839,10 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         foreach (var folder in document.Folders)
         {
             folder.Name = string.IsNullOrWhiteSpace(folder.Name) ? "Folder" : folder.Name.Trim();
+            // Schema 12 added folder colour tags; earlier folders are untagged.
+            folder.Color = sourceSchemaVersion <= 11
+                ? FolderColorTag.None
+                : FolderColorTags.Normalize(folder.Color);
             if (sourceSchemaVersion >= 3)
             {
                 folder.IsExpanded = expandedFolderIds.Contains(folder.Id);

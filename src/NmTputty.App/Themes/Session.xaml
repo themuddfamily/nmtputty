@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:lifecycle="clr-namespace:NmTputty.Core.Lifecycle;assembly=NmTputty.Core">
+                    xmlns:lifecycle="clr-namespace:NmTputty.Core.Lifecycle;assembly=NmTputty.Core"
+                    xmlns:models="clr-namespace:NmTputty.Core.Models;assembly=NmTputty.Core">
     <!--
         Shared session status dot used by the tab strip and the session
         navigator. The data context is a TerminalSessionViewModel.
@@ -27,6 +28,49 @@
             <DataTrigger Binding="{Binding TabTone}"
                          Value="{x:Static lifecycle:TerminalVisualTone.Danger}">
                 <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!--
+        Folder colour tag swatch/stripe. The data context exposes a ColorTag
+        (FolderColorTag); untagged items collapse the element. Used for the
+        tab stripe, the session navigator and the server-tree swatch.
+    -->
+    <Style x:Key="FolderTagSwatchStyle" TargetType="{x:Type Border}">
+        <Setter Property="Visibility" Value="Collapsed" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Red}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagRedBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Orange}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagOrangeBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Yellow}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagYellowBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Green}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagGreenBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Blue}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagBlueBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding ColorTag}"
+                         Value="{x:Static models:FolderColorTag.Purple}">
+                <Setter Property="Background" Value="{DynamicResource FolderTagPurpleBrush}" />
+                <Setter Property="Visibility" Value="Visible" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
