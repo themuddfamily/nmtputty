@@ -391,14 +391,19 @@
                           AutomationProperties.Name="Delete selected tree item"
                           Click="Delete_Click" />
                 <Separator />
-                <MenuItem x:Name="ExportServersMenu" Header="E_xport server tree…" Click="ExportTree_Click" />
+                <MenuItem x:Name="ImportMenu"
+                          Header="_Import / Export"
+                          AutomationProperties.AutomationId="ImportMenu"
+                          AutomationProperties.Name="Import or export saved sessions and server trees">
+                    <!-- Import items are rebuilt from the connection sources by BuildImportMenu. -->
+                    <MenuItem x:Name="ExportServersMenu"
+                              Header="E_xport server tree…"
+                              AutomationProperties.AutomationId="ExportServerTreeMenuItem"
+                              Click="ExportTree_Click" />
+                </MenuItem>
                 <Separator />
                 <MenuItem Header="E_xit" Click="Exit_Click" />
             </MenuItem>
-            <MenuItem x:Name="ImportMenu"
-                      Header="_Import"
-                      AutomationProperties.AutomationId="ImportMenu"
-                      AutomationProperties.Name="Import saved sessions or server trees" />
             <MenuItem Header="_View"
                       AutomationProperties.AutomationId="ViewMenu">
                 <MenuItem x:Name="ToggleSessionsPaneMenu" Header="Show / hide open sessions" Click="ToggleSessionsPane_Click" />

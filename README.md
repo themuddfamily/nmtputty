@@ -23,7 +23,7 @@ and does not bundle PuTTY.
    Settings (KiTTY is supported the same way).
 3. **Connect.** Add a server (SSH, Telnet, Rlogin, Raw or Serial) and open it,
    or use Quick Connect for a one-off session. Already have PuTTY sessions?
-   Import them from the Import menu.
+   Import them from Server → Import / Export.
 
 Requirements: Windows 10 or later and PuTTY. The portable and installer
 packages are self-contained; the framework-dependent package needs the

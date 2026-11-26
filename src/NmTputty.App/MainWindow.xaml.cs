@@ -926,6 +926,10 @@ public partial class MainWindow : Window
             "Import a server-tree file previously exported by NMT PuTTY.");
         nmtTreeMenuItem.Click += ImportTree_Click;
         ImportMenu.Items.Add(nmtTreeMenuItem);
+
+        // Export lives beside the imports in Server > Import / Export.
+        ImportMenu.Items.Add(new Separator());
+        ImportMenu.Items.Add(ExportServersMenu);
     }
 
     private async void ImportTree_Click(object sender, RoutedEventArgs e)
@@ -2581,7 +2585,7 @@ public partial class MainWindow : Window
 
     private void GettingStarted_Click(object sender, RoutedEventArgs e) =>
         ShowHelp("Getting started", "Create a server from Server → Add server, or use Quick connect for an unsaved connection. " +
-            "Import saved PuTTY sessions from the Import menu. Double-click a server to connect.\n\n" +
+            "Import saved PuTTY sessions from Server → Import / Export. Double-click a server to connect.\n\n" +
             "Drag tabs to reorder or dock them at a pane edge. Session actions include reconnect, rename, duplicate and detach. " +
             "Use Quick Send for one command/key, or Send Script for a sequence and chosen recipients.\n\n" +
             "Open Tools → Settings to customize the workspace (Appearance, Ctrl+Shift+,), hotkeys, the toolbar, and session restoration and reconnect. " +

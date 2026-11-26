@@ -112,8 +112,9 @@ The first runnable vertical slice is complete:
 - bounded MTPuTTY `mtputty.xml`/exported-tree migration with a merge preview;
   credential, command-line, script, layout, and application-setting fields are
   deliberately ignored
-- an explicit top-level Import menu that distinguishes PuTTY/KiTTY registry
-  sessions, MTPuTTY XML migration, and NMT PuTTY server-tree files
+- a Server → Import / Export submenu that distinguishes PuTTY/KiTTY registry
+  sessions, MTPuTTY XML migration, and NMT PuTTY server-tree files, beside
+  Export server tree
 - System, Light, Dark, and validated user-defined color palettes, selectable
   from the always-visible, accessible Appearance dialog and reflected by
   exclusive checks in the View menu

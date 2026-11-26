@@ -25,6 +25,7 @@ internal static class MenuStructureScenarios
             CheckToolsAndThemeMenus(main);
             CheckSendKeyMenu(main);
             CheckCommandPaletteKeepsSettingsEntries(main);
+            CheckImportExportSubmenu(main);
         }
         finally
         {
@@ -112,6 +113,27 @@ internal static class MenuStructureScenarios
                 .All(commands.Contains),
             "The command palette lost a Settings category entry after menu consolidation.");
         Console.WriteLine("PASS command palette still lists Appearance, Hotkeys, Toolbar and Settings");
+    }
+
+    private static void CheckImportExportSubmenu(MainWindow main)
+    {
+        var menu = (Menu)main.FindName("MainMenu");
+        var server = TopLevel(main, "ServerMenu");
+        Check(menu.Items.OfType<MenuItem>().All(item => AutomationProperties.GetAutomationId(item) != "ImportMenu"),
+            "Import is still a top-level menu.");
+        // The import items are rebuilt whenever hotkeys change; export must survive every rebuild.
+        var rebuild = typeof(MainWindow).GetMethod("BuildImportMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        rebuild.Invoke(main, []);
+        rebuild.Invoke(main, []);
+        var importExport = Items(server).SingleOrDefault(item => AutomationProperties.GetAutomationId(item) == "ImportMenu");
+        var ids = importExport is null ? [] : Items(importExport).Select(AutomationProperties.GetAutomationId).ToArray();
+        Check(importExport is not null && (importExport.Header as string)?.Replace("_", string.Empty) == "Import / Export" &&
+            ids.Any(id => id.StartsWith("ImportMenu.ConnectionSource.", StringComparison.Ordinal)) &&
+            ids.Contains("ImportMenu.Mtputty") && ids.Contains("ImportMenu.NmtputtyTree") &&
+            ids.Count(id => id == "ExportServerTreeMenuItem") == 1 && ids[^1] == "ExportServerTreeMenuItem" &&
+            Items(server).All(item => AutomationProperties.GetAutomationId(item) != "ExportServerTreeMenuItem"),
+            "Server > Import / Export does not hold every import item followed by Export server tree: " + string.Join(",", ids));
+        Console.WriteLine("PASS Server > Import / Export holds every import item and Export server tree");
     }
 
     private static bool AccessKeysAreUnique(MenuItem menu)
