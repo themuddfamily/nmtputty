@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using NmTputty.App.Services;
 using NmTputty.Core.Models;
 
 namespace NmTputty.App.ViewModels;
@@ -25,6 +26,7 @@ public sealed class TreeItemViewModel : ObservableObject
     private bool _isHighlighted;
     private bool? _isBatchSelected;
     private TreeDropIndicator _dropIndicator;
+    private int _openSessionCount;
     private readonly bool _persistExpansion;
 
     public TreeItemViewModel(
@@ -37,6 +39,7 @@ public sealed class TreeItemViewModel : ObservableObject
         _isExpanded = isExpanded ?? folder.IsExpanded;
         _persistExpansion = persistExpansion;
         SearchMatchKind = searchMatchKind;
+        Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(Glyph));
     }
 
     public TreeItemViewModel(
@@ -55,21 +58,53 @@ public sealed class TreeItemViewModel : ObservableObject
 
     public string Name => Folder?.Name ?? Profile?.Name ?? string.Empty;
 
-    public string Glyph => Folder is not null ? "\uE8B7" : "\uE968";
+    /// <summary>
+    /// An open or closed folder glyph, or the server's protocol glyph.
+    /// </summary>
+    public string Glyph => Folder is not null
+        ? IsExpanded && Children.Count > 0 ? ConnectionProtocolGlyphs.FolderOpen : ConnectionProtocolGlyphs.Folder
+        : ConnectionProtocolGlyphs.For(Profile!.Protocol);
 
     public string Detail => Profile is null
         ? $"{Children.Count} item{(Children.Count == 1 ? string.Empty : "s")}"
         : BuildProfileDetail(Profile);
+
+    /// <summary>The number of open session tabs for this saved server.</summary>
+    public int OpenSessionCount
+    {
+        get => _openSessionCount;
+        set
+        {
+            var count = Profile is null ? 0 : Math.Max(0, value);
+            if (SetProperty(ref _openSessionCount, count))
+            {
+                OnPropertyChanged(nameof(IsOpen));
+                OnPropertyChanged(nameof(AutomationHelpText));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+    }
+
+    /// <summary>True while at least one tab is open for this saved server.</summary>
+    public bool IsOpen => _openSessionCount > 0;
+
+    /// <summary>
+    /// Hover summary: host, user, port and protocol for a server, or the item
+    /// count for a folder. Never includes credentials, scripts or arguments.
+    /// </summary>
+    public string ToolTipText => Profile is null
+        ? $"{Name}\n{Detail}"
+        : BuildProfileToolTip(Profile, _openSessionCount);
 
     public TreeSearchMatchKind SearchMatchKind { get; }
 
     public string AutomationHelpText => SearchMatchKind switch
     {
         TreeSearchMatchKind.Direct =>
-            $"{Detail}. Matches the current search.",
+            $"{Detail}{OpenSuffix}. Matches the current search.",
         TreeSearchMatchKind.Descendant =>
-            $"{Detail}. Contains matching sessions.",
-        _ => Detail,
+            $"{Detail}{OpenSuffix}. Contains matching sessions.",
+        _ => Detail + OpenSuffix,
     };
 
     public bool IsExpanded
@@ -77,11 +112,13 @@ public sealed class TreeItemViewModel : ObservableObject
         get => _isExpanded;
         set
         {
-            if (SetProperty(ref _isExpanded, value)
-                && _persistExpansion
-                && Folder is not null)
+            if (SetProperty(ref _isExpanded, value) && Folder is not null)
             {
-                Folder.IsExpanded = value;
+                OnPropertyChanged(nameof(Glyph));
+                if (_persistExpansion)
+                {
+                    Folder.IsExpanded = value;
+                }
             }
         }
     }
@@ -108,6 +145,50 @@ public sealed class TreeItemViewModel : ObservableObject
     {
         get => _dropIndicator;
         set => SetProperty(ref _dropIndicator, value);
+    }
+
+    private string OpenSuffix => IsOpen ? $". {OpenSessionText(_openSessionCount)}" : string.Empty;
+
+    private static string OpenSessionText(int count) =>
+        count == 1 ? "Open in 1 tab" : $"Open in {count} tabs";
+
+    private static string BuildProfileToolTip(ConnectionProfile profile, int openSessionCount)
+    {
+        var lines = new List<string> { profile.Name };
+        if (!string.IsNullOrWhiteSpace(profile.Host))
+        {
+            lines.Add($"Host: {profile.Host}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(profile.PuttySessionName))
+        {
+            lines.Add($"Saved session: {profile.PuttySessionName}");
+        }
+
+        if (ConnectionProtocolTraits.UsesUsername(profile.Protocol) &&
+            !string.IsNullOrWhiteSpace(profile.Username))
+        {
+            lines.Add($"User: {profile.Username}");
+        }
+
+        if (ConnectionProtocolTraits.UsesNetworkPort(profile.Protocol) &&
+            (profile.Port ?? ConnectionProtocolTraits.DefaultPort(profile.Protocol)) is int port)
+        {
+            lines.Add($"Port: {port}");
+        }
+
+        lines.Add($"Protocol: {ConnectionProtocolOption.For(profile.Protocol).DisplayName}");
+        if (!profile.IncludeInBatch)
+        {
+            lines.Add("Batch connect: off");
+        }
+
+        if (openSessionCount > 0)
+        {
+            lines.Add(OpenSessionText(openSessionCount));
+        }
+
+        return string.Join("\n", lines);
     }
 
     private static string BuildProfileDetail(ConnectionProfile profile)

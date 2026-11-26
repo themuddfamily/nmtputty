@@ -1761,13 +1761,22 @@ internal static partial class Program
         IntPtr mainWindow,
         TimeSpan timeout)
     {
-        var openButton = await WaitForAutomationElementAsync(
+        // The permanent sidebar Move button was removed; Move to folder… is
+        // reached through the Server menu (also the tree context menu and
+        // the command palette).
+        var serverMenu = await WaitForAutomationElementByIdAsync(
+            mainWindow,
+            "ServerMenu",
+            ControlType.MenuItem,
+            timeout);
+        ExpandMenu(serverMenu, "Server");
+        var openItem = await WaitForAutomationElementAsync(
             mainWindow,
             "Move selected tree item to folder",
-            ControlType.Button,
+            ControlType.MenuItem,
             timeout,
             element => element.Current.IsEnabled);
-        InvokeAutomationElement(openButton);
+        InvokeAutomationElement(openItem);
 
         var processId = NativeMethods.DescribeWindow(mainWindow).ProcessId;
         var deadline = DateTime.UtcNow + timeout;

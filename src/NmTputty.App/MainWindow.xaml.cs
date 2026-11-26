@@ -255,6 +255,7 @@ public partial class MainWindow : Window
             ? $"Portable · {_store.FilePath}"
             : _store.FilePath;
         RebuildTree();
+        Sessions.CollectionChanged += (_, _) => RefreshTreeOpenIndicators();
         Sessions.CollectionChanged += (_, _) =>
         {
             SessionNavigator.IsEnabled = Sessions.Count > 0;
@@ -5928,7 +5929,6 @@ public partial class MainWindow : Window
             // selection still references its previous projection.
         }
 
-        MoveTreeItemButton.IsEnabled = enabled;
         MoveTreeItemMenu.IsEnabled = enabled;
         MoveTreeItemContextMenu.IsEnabled = enabled;
         var contextActions =
@@ -6543,12 +6543,32 @@ public partial class MainWindow : Window
         }
 
         RefreshBatchSelection();
+        RefreshTreeOpenIndicators();
         _highlightedTreeIds.IntersectWith(EnumerateTreeNodes(TreeRoots).Select(TreeItemId));
         if (_highlightedTreeIds.Count == 0 && selectedItemId is Guid selectedId) _highlightedTreeIds.Add(selectedId);
         SetTreeHighlights(_highlightedTreeIds.ToArray());
         _rebuildingTree = false;
         UpdateTreeSelectionActions();
         RefreshStartPage();
+    }
+
+    /// <summary>
+    /// Marks saved servers that currently have an open session tab so the
+    /// tree can show a live indicator. Runs on every tree rebuild and
+    /// whenever a tab opens or closes.
+    /// </summary>
+    private void RefreshTreeOpenIndicators()
+    {
+        var openCounts = Sessions
+            .GroupBy(session => session.Profile.Id)
+            .ToDictionary(group => group.Key, group => group.Count());
+        foreach (var node in EnumerateTreeNodes(TreeRoots))
+        {
+            if (node.Profile is ConnectionProfile profile)
+            {
+                node.OpenSessionCount = openCounts.GetValueOrDefault(profile.Id);
+            }
+        }
     }
 
     private HashSet<Guid> GetFolderAndAncestorIds(Guid? folderId)

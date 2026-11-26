@@ -3200,7 +3200,7 @@ internal static class Program
         }
     }
 
-    private sealed class RecordingTerminalHost : ITerminalHost
+    internal sealed class RecordingTerminalHost : ITerminalHost
     {
         private readonly PuttyWindowMessenger? _messenger;
 
@@ -3311,7 +3311,7 @@ internal static class Program
         }
     }
 
-    private sealed class NoOpLifecycleAdapter : ITerminalLifecycleAdapter
+    internal sealed class NoOpLifecycleAdapter : ITerminalLifecycleAdapter
     {
         public ValueTask StartProcessAsync(
             long operationGeneration,

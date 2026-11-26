@@ -230,8 +230,8 @@ instead of cloning it.
 server-tree reparenting. It produces stable folder IDs with disambiguated
 ancestor paths, omits a profile's current folder, and omits a moving folder's
 current parent, self, and complete descendant set. `MoveTreeItemWindow`
-renders that bounded result as a themed accessible list. Its always-visible
-sidebar action, the main/context menus, and pointer drop all converge on
+renders that bounded result as a themed accessible list. The Server menu,
+the tree context menu, the command palette, and pointer drop all converge on
 `MoveTreeItemAsync`, which delegates mutation and persistence to
 `WorkspaceTreeCommitService`. A failed save restores the exact original
 parent and shell-preference object; a successful move expands the destination
