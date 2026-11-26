@@ -1,8 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Markup;
-using System.Xml.Linq;
 using NmTputty.App;
 using NmTputty.App.Services;
 using NmTputty.App.Views;
@@ -83,22 +81,20 @@ internal static class FeatureViewScenarios
 
     private static void RunViews()
     {
+        // Load the real compiled theme resources (the Themes/Theme.xaml
+        // aggregate that App.xaml merges) so view checks see shipped styles.
         var resources = new Application();
-        using var sourceResources = typeof(FeatureViewScenarios).Assembly.GetManifestResourceStream("FeatureViewResources.xaml")!;
-        var resourceDocument = XDocument.Load(sourceResources).Root!;
-        XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
-        var dictionary = new XElement(presentation + "ResourceDictionary", resourceDocument.Attributes().Where(attribute => attribute.IsNamespaceDeclaration),
-            resourceDocument.Element(presentation + "Application.Resources")!.Elements());
-        foreach (var attribute in dictionary.Attributes().Where(attribute => attribute.Value.StartsWith("clr-namespace:", StringComparison.Ordinal) && !attribute.Value.Contains(";assembly=", StringComparison.Ordinal)))
-            attribute.Value += ";assembly=nmtputty";
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-        dictionary.Elements().Where(element => (string?)element.Attribute(xaml + "Key") is "AppWindowStyle" or "WindowCaptionButtonStyle").Remove();
-        dictionary.AddFirst(new XElement(presentation + "Style", new XAttribute(xaml + "Key", "AppWindowStyle"), new XAttribute("TargetType", "{x:Type Window}")));
-        resources.Resources = (ResourceDictionary)XamlReader.Parse(dictionary.ToString());
+        resources.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/nmtputty;component/Themes/Theme.xaml"),
+        });
+        ThemeResourceScenarios.Run(resources);
         // These unshown views do not need native window chrome. The compiled
-        // application chrome is exercised by isolated native acceptance.
+        // application chrome is exercised by isolated native acceptance. A
+        // top-level key shadows the merged-dictionary style.
         resources.Resources["AppWindowStyle"] = new Style(typeof(Window));
         resources.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        ThemeResourceScenarios.RunWindows();
         var source = new ConnectionProfile { Host = "manual.example.test", Port = 2222, StartupScriptDelaySeconds = 2.5 };
         var putty = new ConnectionSourceItem("putty-test", "Saved test", "putty", "Saved test", "saved.example.test", "source-user", ConnectionProtocol.Telnet, 2323);
         var defaults = new ConnectionSourceItem("default", "Default Settings", "putty", "Default Settings", "", "", ConnectionProtocol.Ssh, null);

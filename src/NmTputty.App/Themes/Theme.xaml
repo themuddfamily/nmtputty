@@ -1,0 +1,24 @@
+<!--
+    Aggregate of every shared application resource dictionary, merged by
+    App.xaml. Order matters only for readability: brushes are always referenced
+    with DynamicResource, and StaticResource references stay within one file.
+
+    Brush values in Brushes.xaml are design-time light defaults. ThemeService
+    replaces them at runtime by writing the same keys into
+    Application.Resources, which takes precedence over merged dictionaries.
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/nmtputty;component/Themes/Brushes.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Typography.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Window.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Buttons.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Inputs.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/ScrollBars.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Lists.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/DataGrid.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Menus.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Session.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

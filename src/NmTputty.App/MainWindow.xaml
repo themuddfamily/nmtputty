@@ -1,7 +1,6 @@
 <Window x:Class="NmTputty.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:lifecycle="clr-namespace:NmTputty.Core.Lifecycle;assembly=NmTputty.Core"
         xmlns:viewModels="clr-namespace:NmTputty.App.ViewModels"
         Style="{StaticResource AppWindowStyle}"
         Title="NMT PuTTY"
@@ -1004,42 +1003,10 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Ellipse Width="8"
-                                                 Height="8"
-                                                 Margin="0,0,8,0"
-                                                 VerticalAlignment="Center"
+                                        <Ellipse Style="{StaticResource TabStatusDotStyle}"
                                                  ToolTip="{Binding Status}"
                                                  AutomationProperties.Name="{Binding TabVisualStateLabel}"
-                                                 AutomationProperties.HelpText="{Binding TabAutomationHelpText}">
-                                            <Ellipse.Style>
-                                                <Style TargetType="{x:Type Ellipse}">
-                                                    <Setter Property="Fill"
-                                                            Value="{DynamicResource MutedTextBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding TabTone}"
-                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Accent}">
-                                                            <Setter Property="Fill"
-                                                                    Value="{DynamicResource AccentBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TabTone}"
-                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Success}">
-                                                            <Setter Property="Fill"
-                                                                    Value="{DynamicResource SuccessBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TabTone}"
-                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Warning}">
-                                                            <Setter Property="Fill"
-                                                                    Value="{DynamicResource WarningBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding TabTone}"
-                                                                     Value="{x:Static lifecycle:TerminalVisualTone.Danger}">
-                                                            <Setter Property="Fill"
-                                                                    Value="{DynamicResource DangerBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Ellipse.Style>
-                                        </Ellipse>
+                                                 AutomationProperties.HelpText="{Binding TabAutomationHelpText}" />
                                         <StackPanel Grid.Column="1"
                                                     VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}"
@@ -1123,40 +1090,8 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Ellipse Width="8"
-                                                     Height="8"
-                                                     Margin="0,0,8,0"
-                                                     VerticalAlignment="Center"
-                                                     ToolTip="{Binding Status}">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="{x:Type Ellipse}">
-                                                        <Setter Property="Fill"
-                                                                Value="{DynamicResource MutedTextBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding TabTone}"
-                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Accent}">
-                                                                <Setter Property="Fill"
-                                                                        Value="{DynamicResource AccentBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding TabTone}"
-                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Success}">
-                                                                <Setter Property="Fill"
-                                                                        Value="{DynamicResource SuccessBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding TabTone}"
-                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Warning}">
-                                                                <Setter Property="Fill"
-                                                                        Value="{DynamicResource WarningBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding TabTone}"
-                                                                         Value="{x:Static lifecycle:TerminalVisualTone.Danger}">
-                                                                <Setter Property="Fill"
-                                                                        Value="{DynamicResource DangerBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
+                                            <Ellipse Style="{StaticResource TabStatusDotStyle}"
+                                                     ToolTip="{Binding Status}" />
                                             <StackPanel Grid.Column="1"
                                                         VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}"

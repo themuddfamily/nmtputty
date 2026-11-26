@@ -7,6 +7,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\NmTputty.App\NmTputty.App.csproj" />
-    <EmbeddedResource Include="..\..\src\NmTputty.App\App.xaml" LogicalName="FeatureViewResources.xaml" />
   </ItemGroup>
 </Project>
