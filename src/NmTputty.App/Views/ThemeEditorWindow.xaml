@@ -9,14 +9,14 @@
         MinHeight="470"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False">
-    <DockPanel Margin="20">
+    <DockPanel Margin="{StaticResource Inset6}">
         <Grid DockPanel.Dock="Bottom" Margin="0,16,0,0">
             <Button Width="120"
                     HorizontalAlignment="Left"
                     Content="Reset palette"
                     Click="Defaults_Click" />
             <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <Button Width="90" Margin="0,0,8,0" Content="Cancel" IsCancel="True" />
+                <Button Width="90" Margin="{StaticResource GapRight2}" Content="Cancel" IsCancel="True" />
                 <Button Width="90"
                         Style="{StaticResource AccentButtonStyle}"
                         Content="Save"
@@ -27,7 +27,7 @@
 
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Style="{StaticResource TextTitle}" Text="Custom color palette" />
-            <TextBlock Margin="0,6,0,14"
+            <TextBlock Margin="0,8,0,16"
                        Foreground="{DynamicResource MutedTextBrush}"
                        TextWrapping="Wrap"
                        Text="Use #RRGGBB or #AARRGGBB values. Base colors come first, followed by semantic tokens for states such as selection, focus and hover. The palette is stored with the workspace and can be exported with normal configuration backups." />

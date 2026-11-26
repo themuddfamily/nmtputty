@@ -133,12 +133,14 @@ public partial class ThemedMessageBoxWindow : Window
                 Content = label,
                 IsCancel = result == _closeResult,
                 IsDefault = result == resolvedDefault,
-                Margin = index == 0
-                    ? new Thickness(0)
-                    : new Thickness(8, 0, 0, 0),
                 MinWidth = 88,
                 Tag = result,
             };
+            if (index > 0)
+            {
+                button.SetResourceReference(MarginProperty, "GapLeft2");
+            }
+
             if (button.IsDefault)
             {
                 button.SetResourceReference(StyleProperty, "AccentButtonStyle");

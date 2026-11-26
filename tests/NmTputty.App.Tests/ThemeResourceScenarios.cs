@@ -15,7 +15,8 @@ internal static class ThemeResourceScenarios
         "AppWindowStyle", "WindowCaptionButtonStyle", "MenuSeparatorStyle",
         "ScrollBarThumbStyle", "TabStatusDotStyle", "AccentButtonStyle",
         "TextCaption", "TextBody", "TextBodyStrong", "TextSubtitle",
-        "TextTitle", "TextDisplay", "IconGlyph",
+        "TextTitle", "TextDisplay", "IconGlyph", "IconButtonStyle",
+        "IconButtonSmallStyle",
     ];
 
     public static void Run(Application application)
@@ -64,6 +65,23 @@ internal static class ThemeResourceScenarios
             FontSize(application, "TextBodyStrong") == FontSize(application, "TextBody"),
             "The typography styles do not form an increasing scale.");
         Check(
+            application.TryFindResource("Space1") is 4d &&
+            application.TryFindResource("Space2") is 8d &&
+            application.TryFindResource("Space3") is 12d &&
+            application.TryFindResource("Space4") is 16d &&
+            application.TryFindResource("Space6") is 24d &&
+            application.TryFindResource("Inset2") is Thickness { Left: 8, Bottom: 8 },
+            "The spacing scale resources are missing or changed.");
+        var iconButton = new System.Windows.Controls.Button
+        {
+            Style = (Style)application.FindResource("IconButtonStyle"),
+        };
+        iconButton.ApplyTemplate();
+        Check(
+            iconButton.Width == iconButton.Height && iconButton.Width > 0 &&
+            iconButton.Template.FindName("FocusRing", iconButton) is System.Windows.Controls.Border,
+            "IconButtonStyle is not a square button with a focus ring.");
+        Check(
             application.TryFindResource(typeof(System.Windows.Controls.Button)) is Style,
             "The implicit Button style is missing.");
         Check(
@@ -101,6 +119,7 @@ internal static class ThemeResourceScenarios
     public static void RunWindows()
     {
         RunNoHardcodedColours();
+        RunTypographyAndIconButtonScan();
         var editor = new ThemeEditorWindow(new ThemePalette());
         Check(editor.Rows.Count == 19, "The theme editor does not expose every palette token.");
         editor.Close();
@@ -119,6 +138,59 @@ internal static class ThemeResourceScenarios
             "The message-box default button is not the accent button.");
         message.Close();
         Console.WriteLine("PASS themed dialogs resolve every shared resource");
+    }
+
+    /// <summary>
+    /// Files styled by this design pass use the type scale and icon-button
+    /// styles instead of raw font sizes, MDL2 font names or ad-hoc widths.
+    /// </summary>
+    public static void RunTypographyAndIconButtonScan()
+    {
+        var appRoot = FindAppRoot();
+        if (appRoot is null)
+        {
+            Console.WriteLine("SKIP typography scan: source tree not found");
+            return;
+        }
+
+        string[] files =
+        [
+            "MainWindow.xaml", "ServerTreeImportDecisionWindow.xaml",
+            Path.Combine("Views", "AttachPuttyWindowWindow.xaml"),
+            Path.Combine("Views", "CommandPaletteWindow.xaml"),
+            Path.Combine("Views", "HelpWindow.xaml"),
+            Path.Combine("Views", "MoveTreeItemWindow.xaml"),
+            Path.Combine("Views", "ScriptReferenceWindow.xaml"),
+            Path.Combine("Views", "SendScriptWindow.xaml"),
+            Path.Combine("Views", "ThemeEditorWindow.xaml"),
+            Path.Combine("Views", "ThemedMessageBoxWindow.xaml"),
+        ];
+        var forbidden = new System.Text.RegularExpressions.Regex(
+            @"FontSize=""[0-9.]+""|Segoe MDL2|<Button\s[^>]*Width=""(?:2[0-9]|3[0-6])""",
+            System.Text.RegularExpressions.RegexOptions.Singleline);
+        var offenders = files
+            .Select(file => (file, text: File.ReadAllText(Path.Combine(appRoot, file))))
+            .SelectMany(item => forbidden.Matches(item.text)
+                .Select(match => $"{item.file}:{item.text[..match.Index].Count(c => c == '\n') + 1}"))
+            .ToArray();
+        Check(
+            offenders.Length == 0,
+            "Raw font sizes, MDL2 font names or ad-hoc icon button widths found: " +
+            string.Join(", ", offenders));
+        Console.WriteLine("PASS styled views use the type scale, IconGlyph and icon button styles");
+    }
+
+    private static string? FindAppRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "nmtputty.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory is null
+            ? null
+            : Path.Combine(directory.FullName, "src", "NmTputty.App");
     }
 
     /// <summary>

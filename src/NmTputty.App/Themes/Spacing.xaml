@@ -1,0 +1,32 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        4px spacing scale. Prefer these over ad-hoc margins and paddings.
+        SpaceN values are doubles for widths and gaps; the Thickness helpers
+        cover the common uniform insets and one-sided gaps between siblings.
+    -->
+    <sys:Double x:Key="Space1">4</sys:Double>
+    <sys:Double x:Key="Space2">8</sys:Double>
+    <sys:Double x:Key="Space3">12</sys:Double>
+    <sys:Double x:Key="Space4">16</sys:Double>
+    <sys:Double x:Key="Space6">24</sys:Double>
+
+    <!-- Uniform insets (padding or margin on all sides). -->
+    <Thickness x:Key="Inset1">4</Thickness>
+    <Thickness x:Key="Inset2">8</Thickness>
+    <Thickness x:Key="Inset3">12</Thickness>
+    <Thickness x:Key="Inset4">16</Thickness>
+    <Thickness x:Key="Inset6">24</Thickness>
+
+    <!-- One-sided gaps between siblings in a stack. -->
+    <Thickness x:Key="GapRight1">0,0,4,0</Thickness>
+    <Thickness x:Key="GapRight2">0,0,8,0</Thickness>
+    <Thickness x:Key="GapLeft2">8,0,0,0</Thickness>
+    <Thickness x:Key="GapTop2">0,8,0,0</Thickness>
+    <Thickness x:Key="GapBottom2">0,0,0,8</Thickness>
+
+    <!-- Square hit targets for IconButtonStyle / IconButtonSmallStyle. -->
+    <sys:Double x:Key="IconButtonSize">28</sys:Double>
+    <sys:Double x:Key="IconButtonSmallSize">22</sys:Double>
+</ResourceDictionary>

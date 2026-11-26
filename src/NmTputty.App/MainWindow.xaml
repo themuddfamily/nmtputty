@@ -778,12 +778,7 @@
             </StatusBarItem>
             <Separator />
             <StatusBarItem ToolTip="Command palette (Ctrl+Shift+P)">
-                <Button Width="28"
-                        Height="22"
-                        MinHeight="0"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
+                <Button Style="{StaticResource IconButtonSmallStyle}"
                         AutomationProperties.AutomationId="CommandPaletteAccessButton"
                         AutomationProperties.Name="Open command palette"
                         AutomationProperties.HelpText="Search and run an available application command. Shortcut Control+Shift+P."
@@ -793,14 +788,9 @@
                 </Button>
             </StatusBarItem>
             <StatusBarItem ToolTip="Toggle application / terminal focus">
-                <Button x:Name="FocusTerminalAccessButton"
+                <Button Style="{StaticResource IconButtonSmallStyle}"
+                        x:Name="FocusTerminalAccessButton"
                         Focusable="False"
-                        Width="28"
-                        Height="22"
-                        MinHeight="0"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
                         AutomationProperties.AutomationId="FocusTerminalAccessButton"
                         AutomationProperties.Name="Toggle application / terminal focus"
                         AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
@@ -810,12 +800,7 @@
                 </Button>
             </StatusBarItem>
             <StatusBarItem ToolTip="Configure application hotkeys">
-                <Button Width="28"
-                        Height="22"
-                        MinHeight="0"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
+                <Button Style="{StaticResource IconButtonSmallStyle}"
                         AutomationProperties.AutomationId="HotkeysAccessButton"
                         AutomationProperties.Name="Configure application hotkeys"
                         AutomationProperties.HelpText="Edit foreground-scoped application hotkeys."
@@ -825,13 +810,8 @@
                 </Button>
             </StatusBarItem>
             <StatusBarItem ToolTip="Application appearance (Ctrl+Shift+,)">
-                <Button x:Name="StatusAppearanceButton"
-                        Width="28"
-                        Height="22"
-                        MinHeight="0"
-                        Padding="0"
-                        Background="Transparent"
-                        BorderThickness="0"
+                <Button Style="{StaticResource IconButtonSmallStyle}"
+                        x:Name="StatusAppearanceButton"
                         AutomationProperties.Name="Application appearance"
                         AutomationProperties.HelpText="Open appearance settings. Shortcut Control+Shift+comma."
                         Click="ShellSettings_Click">
@@ -1018,22 +998,19 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
                                         </StackPanel>
-                                        <Button Grid.Column="2"
-                                                Width="22"
-                                                Height="22"
-                                                MinHeight="0"
-                                                Margin="8,0,0,0"
-                                                Padding="0"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                Content="×"
-                                                FontSize="16"
+                                        <Button Style="{StaticResource IconButtonSmallStyle}"
+                                                Grid.Column="2"
+                                                Margin="{StaticResource GapLeft2}"
                                                 Tag="{Binding}"
                                                 ToolTip="Close session"
                                                 AutomationProperties.Name="Close session"
                                                 AutomationProperties.AutomationId="SessionTabCloseButton"
                                                 Visibility="{DynamicResource TabCloseButtonVisibility}"
-                                                Click="CloseTabButton_Click" />
+                                                Click="CloseTabButton_Click">
+                                            <TextBlock Style="{StaticResource IconGlyph}"
+                                                       FontSize="{StaticResource FontSizeCaption}"
+                                                       Text="&#xE711;" />
+                                        </Button>
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -1146,13 +1123,9 @@
                             <ComboBoxItem Content="F11" Tag="F11" />
                             <ComboBoxItem Content="F12" Tag="F12" />
                         </ComboBox>
-                        <Button x:Name="SendSelectedKeyButton"
-                                Width="30"
-                                Height="27"
-                                MinHeight="0"
-                                Margin="0,0,6,0"
-                                Padding="0"
-                                Background="{DynamicResource SurfaceBrush}"
+                        <Button Style="{StaticResource IconButtonStyle}"
+                                x:Name="SendSelectedKeyButton"
+                                Margin="{StaticResource GapRight1}"
                                 AutomationProperties.AutomationId="SendSelectedKeyButton"
                                 AutomationProperties.Name="Send selected special key"
                                 AutomationProperties.HelpText="Send the chosen special key directly to the selected terminal."
@@ -1162,13 +1135,9 @@
                             <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE72A;" />
                         </Button>
-                        <Button x:Name="RenameSessionButton"
-                                Width="30"
-                                Height="27"
-                                MinHeight="0"
-                                Margin="0,0,6,0"
-                                Padding="0"
-                                Background="{DynamicResource SurfaceBrush}"
+                        <Button Style="{StaticResource IconButtonStyle}"
+                                x:Name="RenameSessionButton"
+                                Margin="{StaticResource GapRight1}"
                                 AutomationProperties.AutomationId="RenameSessionButton"
                                 AutomationProperties.Name="Rename selected tab"
                                 AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
@@ -1178,13 +1147,9 @@
                             <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE70F;" />
                         </Button>
-                        <Button x:Name="PuttySystemMenuButton"
-                                Width="30"
-                                Height="27"
-                                MinHeight="0"
-                                Margin="0,0,6,0"
-                                Padding="0"
-                                Background="{DynamicResource SurfaceBrush}"
+                        <Button Style="{StaticResource IconButtonStyle}"
+                                x:Name="PuttySystemMenuButton"
+                                Margin="{StaticResource GapRight1}"
                                 AutomationProperties.Name="PuTTY system menu"
                                 AutomationProperties.HelpText="Open the selected terminal's native PuTTY system menu."
                                 IsEnabled="False"
@@ -1193,13 +1158,9 @@
                             <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE700;" />
                         </Button>
-                        <Button x:Name="TerminalSettingsButton"
-                                Width="30"
-                                Height="27"
-                                MinHeight="0"
-                                Margin="0,0,6,0"
-                                Padding="0"
-                                Background="{DynamicResource SurfaceBrush}"
+                        <Button Style="{StaticResource IconButtonStyle}"
+                                x:Name="TerminalSettingsButton"
+                                Margin="{StaticResource GapRight1}"
                                 AutomationProperties.AutomationId="TerminalSettingsButton"
                                 AutomationProperties.Name="Change selected terminal settings"
                                 AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
@@ -1209,12 +1170,8 @@
                             <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE713;" />
                         </Button>
-                        <Button x:Name="DetachSessionButton"
-                                Width="30"
-                                Height="27"
-                                MinHeight="0"
-                                Padding="0"
-                                Background="{DynamicResource SurfaceBrush}"
+                        <Button Style="{StaticResource IconButtonStyle}"
+                                x:Name="DetachSessionButton"
                                 AutomationProperties.AutomationId="DetachSessionButton"
                                 AutomationProperties.Name="Detach selected session"
                                 AutomationProperties.HelpText="Detach the selected terminal into its own native window."

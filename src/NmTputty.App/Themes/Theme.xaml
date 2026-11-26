@@ -12,6 +12,7 @@
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="/nmtputty;component/Themes/Brushes.xaml" />
         <ResourceDictionary Source="/nmtputty;component/Themes/Typography.xaml" />
+        <ResourceDictionary Source="/nmtputty;component/Themes/Spacing.xaml" />
         <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Window.xaml" />
         <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Buttons.xaml" />
         <ResourceDictionary Source="/nmtputty;component/Themes/Controls/Inputs.xaml" />

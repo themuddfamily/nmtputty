@@ -63,11 +63,12 @@
 
     <!--
         Segoe Fluent Icons / MDL2 glyph. Decorative: the owning control
-        carries the accessible name.
+        carries the accessible name. Deliberately not based on the implicit
+        TextBlock style so the glyph inherits its parent's Foreground (for
+        example an icon button's hover, pressed or disabled colour).
     -->
     <Style x:Key="IconGlyph"
-           TargetType="{x:Type TextBlock}"
-           BasedOn="{StaticResource {x:Type TextBlock}}">
+           TargetType="{x:Type TextBlock}">
         <Setter Property="FontFamily" Value="{StaticResource IconFontFamily}" />
         <Setter Property="FontSize" Value="{StaticResource FontSizeIcon}" />
         <Setter Property="HorizontalAlignment" Value="Center" />

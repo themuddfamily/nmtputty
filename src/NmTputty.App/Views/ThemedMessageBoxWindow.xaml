@@ -11,7 +11,7 @@
         WindowStartupLocation="CenterOwner"
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <Grid Margin="22">
+    <Grid Margin="{StaticResource Inset6}">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -52,14 +52,14 @@
         </ScrollViewer>
         <CheckBox x:Name="OptionCheckBox"
                   Grid.Row="1"
-                  Margin="56,18,0,0"
+                  Margin="56,16,0,0"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
                   AutomationProperties.AutomationId="ThemedMessageBoxOptionCheckBox"
                   Visibility="Collapsed" />
         <StackPanel x:Name="ButtonPanel"
                     Grid.Row="2"
-                    Margin="0,22,0,0"
+                    Margin="0,24,0,0"
                     HorizontalAlignment="Right"
                     Orientation="Horizontal" />
     </Grid>
