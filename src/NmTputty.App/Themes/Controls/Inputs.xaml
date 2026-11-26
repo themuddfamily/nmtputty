@@ -34,16 +34,15 @@
                                           RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="ItemBorder"
-                                    Property="Background"
-                                    Value="{DynamicResource SurfaceAltBrush}" />
-                        </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="ItemBorder"
                                     Property="Background"
-                                    Value="{DynamicResource AccentBrush}" />
-                            <Setter Property="Foreground" Value="White" />
+                                    Value="{DynamicResource SelectionBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="ItemBorder"
+                                    Property="Background"
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.55" />
@@ -148,7 +147,7 @@
                                     Value="{DynamicResource AccentHoverBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
                         </Trigger>
                         <Trigger Property="IsDropDownOpen" Value="True">
                             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
@@ -192,7 +191,7 @@
                                       Width="10"
                                       Height="8"
                                       Data="M 0,4 L 3.2,7 L 10,0"
-                                      Stroke="White"
+                                      Stroke="{DynamicResource OnAccentBrush}"
                                       StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round"
                                       StrokeStartLineCap="Round"
@@ -202,7 +201,7 @@
                                 <Border x:Name="IndeterminateMark"
                                         Width="8"
                                         Height="2"
-                                        Background="White"
+                                        Background="{DynamicResource OnAccentBrush}"
                                         CornerRadius="1"
                                         Visibility="Collapsed" />
                             </Grid>
@@ -248,7 +247,7 @@
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="CheckSurface"
                                     Property="BorderBrush"
-                                    Value="{DynamicResource AccentBrush}" />
+                                    Value="{DynamicResource FocusRingBrush}" />
                             <Setter TargetName="CheckSurface"
                                     Property="BorderThickness"
                                     Value="2" />

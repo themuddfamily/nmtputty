@@ -26,12 +26,12 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="CaptionButtonSurface"
                                     Property="Background"
-                                    Value="{DynamicResource SurfaceAltBrush}" />
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="CaptionButtonSurface"
-                                    Property="Opacity"
-                                    Value="0.72" />
+                                    Property="Background"
+                                    Value="{DynamicResource PressedSurfaceBrush}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>

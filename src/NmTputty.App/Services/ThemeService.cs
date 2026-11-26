@@ -7,35 +7,36 @@ namespace NmTputty.App.Services;
 
 public static class ThemeService
 {
-    private static readonly IReadOnlyDictionary<string, string> Light = new Dictionary<string, string>
+    /// <summary>The light built-in theme. The dark theme is the palette default.</summary>
+    public static ThemePalette LightPalette => new()
     {
-        ["WindowBrush"] = "#F4F6F9",
-        ["SurfaceBrush"] = "#FFFFFF",
-        ["SurfaceAltBrush"] = "#E9EDF3",
-        ["BorderBrush"] = "#CFD6E0",
-        ["TextBrush"] = "#18202A",
-        ["MutedTextBrush"] = "#667284",
-        ["AccentBrush"] = "#2F6FED",
-        ["AccentHoverBrush"] = "#245DCC",
-        ["SuccessBrush"] = "#22863A",
-        ["WarningBrush"] = "#B36B00",
-        ["DangerBrush"] = "#C43737"
+        Window = "#F4F6F9",
+        Surface = "#FFFFFF",
+        SurfaceAlternate = "#E9EDF3",
+        Border = "#CFD6E0",
+        Text = "#18202A",
+        MutedText = "#667284",
+        Accent = "#2F6FED",
+        AccentHover = "#245DCC",
+        Success = "#22863A",
+        Warning = "#B36B00",
+        Danger = "#C43737",
+        OnAccent = "#FFFFFF",
+        TerminalBackdrop = "#101318",
+        Selection = "#D6E4FD",
+        FocusRing = "#1F5FD6",
+        HoverSurface = "#E3E8EF",
+        PressedSurface = "#D5DCE6",
+        DisabledText = "#9AA3B0",
+        TabActiveIndicator = "#2F6FED",
     };
 
-    private static readonly IReadOnlyDictionary<string, string> Dark = new Dictionary<string, string>
-    {
-        ["WindowBrush"] = "#15191F",
-        ["SurfaceBrush"] = "#1E242C",
-        ["SurfaceAltBrush"] = "#272E38",
-        ["BorderBrush"] = "#3A4451",
-        ["TextBrush"] = "#EDF2F7",
-        ["MutedTextBrush"] = "#A8B2C1",
-        ["AccentBrush"] = "#5B8FF7",
-        ["AccentHoverBrush"] = "#78A5FF",
-        ["SuccessBrush"] = "#56D364",
-        ["WarningBrush"] = "#E3B341",
-        ["DangerBrush"] = "#F06A6A"
-    };
+    public static ThemePalette DarkPalette => new();
+
+    /// <summary>Every brush key ThemeService owns in Application.Resources.</summary>
+    public static IReadOnlyList<string> BrushKeys { get; } = ToResources(new ThemePalette())
+        .Keys
+        .ToArray();
 
     public static void Apply(string? requestedTheme, ThemePalette? customTheme = null)
     {
@@ -44,11 +45,15 @@ public static class ThemeService
             requestedTheme?.Equals("System", StringComparison.OrdinalIgnoreCase) == true &&
             IsSystemDark();
         var palette = custom
-            ? ToResources(ThemePaletteValidator.Normalize(customTheme))
+            ? ThemePaletteValidator.Normalize(customTheme)
             : dark
-                ? Dark
-                : Light;
-        foreach (var (key, value) in palette)
+                ? DarkPalette
+                : LightPalette;
+
+        // Saved palettes are never rewritten for contrast; only the rendered
+        // copy swaps illegible text colours for a readable ink.
+        palette = ThemePaletteValidator.EnsureReadable(palette);
+        foreach (var (key, value) in ToResources(palette))
         {
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
             brush.Freeze();
@@ -70,7 +75,15 @@ public static class ThemeService
             ["AccentHoverBrush"] = palette.AccentHover,
             ["SuccessBrush"] = palette.Success,
             ["WarningBrush"] = palette.Warning,
-            ["DangerBrush"] = palette.Danger
+            ["DangerBrush"] = palette.Danger,
+            ["OnAccentBrush"] = palette.OnAccent,
+            ["TerminalBackdropBrush"] = palette.TerminalBackdrop,
+            ["SelectionBrush"] = palette.Selection,
+            ["FocusRingBrush"] = palette.FocusRing,
+            ["HoverSurfaceBrush"] = palette.HoverSurface,
+            ["PressedSurfaceBrush"] = palette.PressedSurface,
+            ["DisabledTextBrush"] = palette.DisabledText,
+            ["TabActiveIndicatorBrush"] = palette.TabActiveIndicator
         };
     }
 

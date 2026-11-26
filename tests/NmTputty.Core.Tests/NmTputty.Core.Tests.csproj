@@ -13,5 +13,8 @@
     <None Include="..\fixtures\server-tree\*.nmtptree.json"
           Link="fixtures\server-tree\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\fixtures\workspace\*.json"
+          Link="fixtures\workspace\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

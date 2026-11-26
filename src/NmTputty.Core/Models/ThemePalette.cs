@@ -1,5 +1,12 @@
 namespace NmTputty.Core.Models;
 
+/// <summary>
+/// A custom colour palette. The first eleven values are base colours; the
+/// remaining values are semantic tokens added in workspace schema 11. Palettes
+/// saved before schema 11 have their semantic tokens derived from the base
+/// colours during migration (see <c>ThemePaletteValidator.DeriveSemanticTokens</c>).
+/// Property defaults are the built-in dark theme.
+/// </summary>
 public sealed class ThemePalette
 {
     public string Window { get; set; } = "#15191F";
@@ -24,6 +31,30 @@ public sealed class ThemePalette
 
     public string Danger { get; set; } = "#F06A6A";
 
+    /// <summary>Foreground drawn on Accent surfaces (buttons, checked boxes).</summary>
+    public string OnAccent { get; set; } = "#0B1220";
+
+    /// <summary>Backdrop behind embedded terminal windows.</summary>
+    public string TerminalBackdrop { get; set; } = "#101318";
+
+    /// <summary>Background of selected rows and items; drawn under Text.</summary>
+    public string Selection { get; set; } = "#2A3F66";
+
+    /// <summary>Keyboard focus indicator.</summary>
+    public string FocusRing { get; set; } = "#9CC0FF";
+
+    /// <summary>Background of interactive surfaces under the pointer.</summary>
+    public string HoverSurface { get; set; } = "#2C3440";
+
+    /// <summary>Background of interactive surfaces while pressed.</summary>
+    public string PressedSurface { get; set; } = "#36404D";
+
+    /// <summary>Foreground of disabled content.</summary>
+    public string DisabledText { get; set; } = "#6B7584";
+
+    /// <summary>Indicator stripe on the active session tab.</summary>
+    public string TabActiveIndicator { get; set; } = "#5B8FF7";
+
     public ThemePalette Copy()
     {
         return new ThemePalette
@@ -38,7 +69,15 @@ public sealed class ThemePalette
             AccentHover = AccentHover,
             Success = Success,
             Warning = Warning,
-            Danger = Danger
+            Danger = Danger,
+            OnAccent = OnAccent,
+            TerminalBackdrop = TerminalBackdrop,
+            Selection = Selection,
+            FocusRing = FocusRing,
+            HoverSurface = HoverSurface,
+            PressedSurface = PressedSurface,
+            DisabledText = DisabledText,
+            TabActiveIndicator = TabActiveIndicator
         };
     }
 }

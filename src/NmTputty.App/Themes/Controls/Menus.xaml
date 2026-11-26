@@ -164,12 +164,12 @@
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="ItemSurface"
                                     Property="Background"
-                                    Value="{DynamicResource SurfaceAltBrush}" />
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsSubmenuOpen" Value="True">
                             <Setter TargetName="ItemSurface"
                                     Property="Background"
-                                    Value="{DynamicResource SurfaceAltBrush}" />
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.48" />

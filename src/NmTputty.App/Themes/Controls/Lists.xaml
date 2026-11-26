@@ -71,18 +71,17 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="ItemSurface"
                                     Property="Background"
-                                    Value="{DynamicResource SurfaceBrush}" />
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="ItemSurface"
                                     Property="Background"
-                                    Value="{DynamicResource AccentBrush}" />
-                            <Setter Property="Foreground" Value="White" />
+                                    Value="{DynamicResource SelectionBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="ItemSurface"
                                     Property="BorderBrush"
-                                    Value="{DynamicResource AccentHoverBrush}" />
+                                    Value="{DynamicResource FocusRingBrush}" />
                             <Setter TargetName="ItemSurface"
                                     Property="BorderThickness"
                                     Value="1" />

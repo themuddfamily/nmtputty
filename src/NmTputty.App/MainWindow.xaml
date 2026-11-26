@@ -177,7 +177,7 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="HeaderSurface"
                                         Property="Background"
-                                        Value="{DynamicResource SurfaceAltBrush}" />
+                                        Value="{DynamicResource HoverSurfaceBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="HeaderSurface"
@@ -185,13 +185,13 @@
                                         Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
-                                <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource SelectionBrush}" />
                                 <Setter TargetName="HeaderSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             </DataTrigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="HeaderSurface"
                                         Property="BorderBrush"
-                                        Value="{DynamicResource AccentHoverBrush}" />
+                                        Value="{DynamicResource FocusRingBrush}" />
                             </Trigger>
                             <DataTrigger Binding="{Binding DropIndicator}"
                                          Value="Before">
@@ -257,15 +257,16 @@
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background"
+                                        Value="{DynamicResource HoverSurfaceBrush}" />
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="TabBorder" Property="Background"
                                         Value="{DynamicResource SurfaceBrush}" />
                                 <Setter TargetName="TabBorder" Property="BorderThickness" Value="0,3,1,0" />
                                 <Setter TargetName="TabBorder" Property="BorderBrush"
-                                        Value="{DynamicResource AccentBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="TabBorder" Property="Opacity" Value="0.88" />
+                                        Value="{DynamicResource TabActiveIndicatorBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

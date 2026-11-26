@@ -641,6 +641,14 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         yield return palette.Success;
         yield return palette.Warning;
         yield return palette.Danger;
+        yield return palette.OnAccent;
+        yield return palette.TerminalBackdrop;
+        yield return palette.Selection;
+        yield return palette.FocusRing;
+        yield return palette.HoverSurface;
+        yield return palette.PressedSurface;
+        yield return palette.DisabledText;
+        yield return palette.TabActiveIndicator;
     }
 
     private static void EnsureCollectionCount<T>(
@@ -741,8 +749,11 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         document.Settings.Theme = document.Settings.Theme is "System" or "Light" or "Dark" or "Custom"
             ? document.Settings.Theme
             : "System";
+        // Schema 11 added semantic palette tokens. Older palettes derive them
+        // from their base colours instead of inheriting dark-theme defaults.
         document.Settings.CustomTheme = ThemePaletteValidator.Normalize(
-            document.Settings.CustomTheme);
+            document.Settings.CustomTheme,
+            deriveSemanticTokens: sourceSchemaVersion <= 10);
         if (!Enum.IsDefined(document.Settings.TerminalLayout))
         {
             document.Settings.TerminalLayout = TerminalLayoutMode.Single;

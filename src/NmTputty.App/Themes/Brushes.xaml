@@ -11,4 +11,14 @@
     <SolidColorBrush x:Key="SuccessBrush" Color="#22863A" />
     <SolidColorBrush x:Key="WarningBrush" Color="#B36B00" />
     <SolidColorBrush x:Key="DangerBrush" Color="#C43737" />
+
+    <!-- Semantic tokens (ThemePalette schema 11). -->
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TerminalBackdropBrush" Color="#101318" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#D6E4FD" />
+    <SolidColorBrush x:Key="FocusRingBrush" Color="#1F5FD6" />
+    <SolidColorBrush x:Key="HoverSurfaceBrush" Color="#E3E8EF" />
+    <SolidColorBrush x:Key="PressedSurfaceBrush" Color="#D5DCE6" />
+    <SolidColorBrush x:Key="DisabledTextBrush" Color="#9AA3B0" />
+    <SolidColorBrush x:Key="TabActiveIndicatorBrush" Color="#2F6FED" />
 </ResourceDictionary>

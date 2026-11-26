@@ -73,12 +73,12 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="HeaderSurface"
                                     Property="Background"
-                                    Value="{DynamicResource SurfaceBrush}" />
+                                    Value="{DynamicResource HoverSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
                             <Setter TargetName="HeaderSurface"
                                     Property="Background"
-                                    Value="{DynamicResource BorderBrush}" />
+                                    Value="{DynamicResource PressedSurfaceBrush}" />
                         </Trigger>
                         <Trigger Property="SortDirection" Value="Ascending">
                             <Setter TargetName="SortArrow"
@@ -106,11 +106,11 @@
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="{DynamicResource SelectionBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             </Trigger>
             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
             </Trigger>
         </Style.Triggers>
     </Style>

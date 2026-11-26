@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 10,
+  "settings": {
+    "theme": "Custom",
+    "customTheme": {
+      "window": "#F7F3EA",
+      "surface": "#FFFDF8",
+      "surfaceAlternate": "#EFE8DA",
+      "border": "#D3C7B1",
+      "text": "#2B2418",
+      "mutedText": "#6E634F",
+      "accent": "#8A4B08",
+      "accentHover": "#A65E14",
+      "success": "#2E7D32",
+      "warning": "#9A6700",
+      "danger": "#B3261E"
+    }
+  },
+  "folders": [],
+  "profiles": [],
+  "openProfileIds": [],
+  "openSessions": [],
+  "recentConnections": []
+}

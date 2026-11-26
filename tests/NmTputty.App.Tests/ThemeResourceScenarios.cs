@@ -9,13 +9,6 @@ using NmTputty.Core.Models;
 // Runs inside the private-desktop feature-view child with the compiled App.
 internal static class ThemeResourceScenarios
 {
-    private static readonly string[] BrushKeys =
-    [
-        "WindowBrush", "SurfaceBrush", "SurfaceAltBrush", "BorderBrush",
-        "TextBrush", "MutedTextBrush", "AccentBrush", "AccentHoverBrush",
-        "SuccessBrush", "WarningBrush", "DangerBrush",
-    ];
-
     private static readonly string[] StyleKeys =
     [
         "AppWindowStyle", "WindowCaptionButtonStyle", "MenuSeparatorStyle",
@@ -24,7 +17,26 @@ internal static class ThemeResourceScenarios
 
     public static void Run(Application application)
     {
-        foreach (var key in BrushKeys)
+        string[] semanticKeys =
+        [
+            "OnAccentBrush", "TerminalBackdropBrush", "SelectionBrush",
+            "FocusRingBrush", "HoverSurfaceBrush", "PressedSurfaceBrush",
+            "DisabledTextBrush", "TabActiveIndicatorBrush",
+        ];
+        Check(
+            semanticKeys.All(ThemeService.BrushKeys.Contains) &&
+            ThemeService.BrushKeys.Count == 19,
+            "ThemeService does not own every semantic brush key.");
+
+        // Before ThemeService runs, the merged Brushes.xaml supplies the
+        // light defaults; they must match the light palette exactly.
+        var light = ThemeService.LightPalette;
+        Check(
+            BrushColor(application, "OnAccentBrush") == light.OnAccent &&
+            BrushColor(application, "SelectionBrush") == light.Selection &&
+            BrushColor(application, "WindowBrush") == light.Window,
+            "Brushes.xaml defaults drifted from ThemeService.LightPalette.");
+        foreach (var key in ThemeService.BrushKeys)
         {
             Check(
                 application.TryFindResource(key) is SolidColorBrush,
@@ -58,14 +70,25 @@ internal static class ThemeResourceScenarios
             application.TryFindResource("WindowBrush") is SolidColorBrush window &&
             window.Color == Color.FromRgb(0x15, 0x19, 0x1F),
             "ThemeService did not apply the dark window brush.");
+        Check(
+            BrushColor(application, "OnAccentBrush") == new ThemePalette().OnAccent,
+            "ThemeService did not apply the dark OnAccent token.");
+
+        // A saved low-contrast palette renders with readable text.
+        ThemeService.Apply(
+            "Custom",
+            new ThemePalette { Window = "#FFFFFF", Text = "#F0F0F0" });
+        Check(
+            BrushColor(application, "TextBrush") != "#F0F0F0",
+            "ThemeService rendered unreadable custom text.");
         ThemeService.Apply("Light");
-        Console.WriteLine("PASS theme resources merge from Themes/ and ThemeService overrides them");
+        Console.WriteLine("PASS theme resources merge from Themes/ and ThemeService applies semantic tokens");
     }
 
     public static void RunWindows()
     {
         var editor = new ThemeEditorWindow(new ThemePalette());
-        Check(editor.Rows.Count > 0, "The theme editor did not load palette rows.");
+        Check(editor.Rows.Count == 19, "The theme editor does not expose every palette token.");
         editor.Close();
         var message = new ThemedMessageBoxWindow(
             "Body",
@@ -76,6 +99,14 @@ internal static class ThemeResourceScenarios
             MessageBoxOptions.None);
         message.Close();
         Console.WriteLine("PASS themed dialogs resolve every shared resource");
+    }
+
+    private static string BrushColor(Application application, string key)
+    {
+        var color = ((SolidColorBrush)application.FindResource(key)).Color;
+        return color.A == 0xFF
+            ? $"#{color.R:X2}{color.G:X2}{color.B:X2}"
+            : $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
     }
 
     private static void Check(bool condition, string message)
