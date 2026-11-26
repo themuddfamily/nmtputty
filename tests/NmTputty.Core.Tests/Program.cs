@@ -12,6 +12,7 @@ var tests = new (string Name, Func<Task> Run)[]
 {
     ("PuTTY command uses structured arguments", TestPuttyArgumentsAsync),
     ("PuTTY command covers every supported protocol", TestPuttyProtocolsAsync),
+    ("PuTTY command omits settings the protocol ignores", TestPuttyProtocolTraitsAsync),
     ("PuTTY command rejects unsafe connection metadata", TestPuttyArgumentBoundsAsync),
     ("PuTTY session can supply the host", TestSavedSessionAsync),
     ("Connection profile copy preserves every configuration field", TestConnectionProfileCopyAsync),
@@ -251,6 +252,53 @@ static Task TestPuttyProtocolsAsync()
             Host = "COM7",
             Protocol = ConnectionProtocol.Serial,
             Port = null,
+        }));
+    return Task.CompletedTask;
+}
+
+static Task TestPuttyProtocolTraitsAsync()
+{
+    True(
+        ConnectionProtocolTraits.DefaultPort(ConnectionProtocol.Ssh) == 22 &&
+        ConnectionProtocolTraits.DefaultPort(ConnectionProtocol.Telnet) == 23 &&
+        ConnectionProtocolTraits.DefaultPort(ConnectionProtocol.Rlogin) == 513 &&
+        ConnectionProtocolTraits.DefaultPort(ConnectionProtocol.Raw) is null &&
+        ConnectionProtocolTraits.DefaultPort(ConnectionProtocol.Serial) is null,
+        "Protocol default ports do not match PuTTY.");
+    True(
+        Enum.GetValues<ConnectionProtocol>().All(protocol =>
+            ConnectionProtocolTraits.UsesNetworkPort(protocol) ==
+                (protocol != ConnectionProtocol.Serial) &&
+            ConnectionProtocolTraits.UsesUsername(protocol) ==
+                (protocol is ConnectionProtocol.Ssh or ConnectionProtocol.Telnet or ConnectionProtocol.Rlogin)),
+        "Protocol field applicability is wrong.");
+    var builder = new PuttyCommandBuilder();
+    Equal(
+        new[] { "-raw", "raw.example.test", "-P", "9000" },
+        builder.BuildArguments(new ConnectionProfile
+        {
+            Host = "raw.example.test",
+            Protocol = ConnectionProtocol.Raw,
+            Port = 9000,
+            Username = "ignored",
+        }));
+    Equal(
+        new[] { "-serial", "COM1" },
+        builder.BuildArguments(new ConnectionProfile
+        {
+            Host = "COM1",
+            Protocol = ConnectionProtocol.Serial,
+            Port = 22,
+            Username = "ignored",
+        }));
+    Equal(
+        new[] { "-telnet", "telnet.example.test", "-l", "operator" },
+        builder.BuildArguments(new ConnectionProfile
+        {
+            Host = "telnet.example.test",
+            Protocol = ConnectionProtocol.Telnet,
+            Port = null,
+            Username = "operator",
         }));
     return Task.CompletedTask;
 }

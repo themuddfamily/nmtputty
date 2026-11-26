@@ -18,6 +18,7 @@ public partial class ProfileEditorWindow : Window
     private readonly CancellationTokenSource _loadCancellation = new();
     private IReadOnlyList<ConnectionSourceItem> _savedSessions = [];
     private bool _updatingSessionChoices;
+    private ConnectionProtocol? _appliedProtocol;
     private readonly FrameworkElement[] _sectionPanels;
     private readonly Dictionary<char, (ProfileEditorSection Section, Control Owner)> _sectionAccessKeys = [];
 
@@ -56,6 +57,7 @@ public partial class ProfileEditorWindow : Window
         ProtocolCombo.SelectedItem = ConnectionProtocolOption.For(
             Profile.Protocol);
         PortText.Text = Profile.Port?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        ApplyProtocolLayout();
         UsernameText.Text = Profile.Username;
         ArgumentsText.Text = Profile.ExtraArguments;
         StartupScriptText.Text = Profile.StartupScript;
@@ -146,12 +148,17 @@ public partial class ProfileEditorWindow : Window
         if (string.IsNullOrWhiteSpace(HostText.Text) &&
             string.IsNullOrWhiteSpace(PuttySessionText.Text))
         {
-            ShowValidation("Enter a host or a saved PuTTY session.", HostText);
+            ShowValidation(ProfileProtocolLayout.For(SelectedProtocol).MissingEndpointMessage, HostText);
             return;
         }
 
+        // A hidden port (Serial) is kept when valid but never blocks saving.
         int? port = null;
-        if (!string.IsNullOrWhiteSpace(PortText.Text))
+        if (!ConnectionProtocolTraits.UsesNetworkPort(SelectedProtocol))
+        {
+            port = TryParsePort(PortText.Text);
+        }
+        else if (!string.IsNullOrWhiteSpace(PortText.Text))
         {
             if (!int.TryParse(PortText.Text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
                 value is < 1 or > 65535)
@@ -194,10 +201,7 @@ public partial class ProfileEditorWindow : Window
         Profile.FolderId = (FolderCombo.SelectedItem as FolderOption)?.Id;
         Profile.PuttySessionName = PuttySessionText.Text.Trim();
         Profile.Host = HostText.Text.Trim();
-        Profile.Protocol = ProtocolCombo.SelectedItem is
-                ConnectionProtocolOption protocol
-            ? protocol.Value
-            : ConnectionProtocol.Ssh;
+        Profile.Protocol = SelectedProtocol;
         Profile.Port = port;
         Profile.Username = UsernameText.Text.Trim();
         Profile.ExtraArguments = ArgumentsText.Text.Trim();
@@ -305,9 +309,9 @@ public partial class ProfileEditorWindow : Window
         {
             SavedSessionSummary.Text = $"{item.Host} · {ConnectionProtocolOption.For(item.Protocol).DisplayName}" +
                 (item.Port is int port ? $" · port {port}" : string.Empty);
+            ProtocolCombo.SelectedItem = ConnectionProtocolOption.For(item.Protocol);
             HostText.Text = string.Empty;
             PortText.Text = string.Empty;
-            ProtocolCombo.SelectedItem = ConnectionProtocolOption.For(item.Protocol);
         }
         UpdatePreview();
     }
@@ -339,7 +343,7 @@ public partial class ProfileEditorWindow : Window
             PuttySessionName = PuttySessionText.Text,
             Host = HostText.Text,
             Protocol = protocol.Value,
-            Port = int.TryParse(PortText.Text, out var port) ? port : null,
+            Port = TryParsePort(PortText.Text),
             Username = UsernameText.Text,
             ExtraArguments = ArgumentsText.Text
         };
@@ -373,6 +377,56 @@ public partial class ProfileEditorWindow : Window
             PreviewText.Text = exception.Message;
         }
     }
+
+    private ConnectionProtocol SelectedProtocol =>
+        ProtocolCombo.SelectedItem is ConnectionProtocolOption option
+            ? option.Value
+            : ConnectionProtocol.Ssh;
+
+    private static int? TryParsePort(string text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) &&
+            value is >= 1 and <= 65535
+            ? value
+            : null;
+
+    private void ProtocolCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyProtocolLayout();
+        UpdatePreview();
+    }
+
+    /// <summary>
+    /// Shows only the endpoint fields PuTTY honours for the selected protocol
+    /// and follows the protocol's default port while the port is untouched.
+    /// </summary>
+    private void ApplyProtocolLayout()
+    {
+        if (_sectionPanels is null || ProtocolCombo.SelectedItem is not ConnectionProtocolOption option)
+        {
+            return;
+        }
+
+        var protocol = option.Value;
+        if (_appliedProtocol is { } previous && previous != protocol)
+        {
+            PortText.Text = ProfileProtocolLayout.NextPortText(previous, protocol, PortText.Text);
+        }
+
+        _appliedProtocol = protocol;
+        var layout = ProfileProtocolLayout.For(protocol);
+        HostLabel.Content = layout.HostLabel;
+        HostText.ToolTip = layout.HostToolTip;
+        ProtocolLabel.Content = layout.ProtocolLabel;
+        SerialHint.Visibility = ToVisibility(layout.ShowsSerialHint);
+        PortText.Visibility = ToVisibility(layout.ShowsPort);
+        Grid.SetColumnSpan(ProtocolCombo, layout.ShowsPort ? 1 : 3);
+        UsernameLabel.Visibility = ToVisibility(layout.ShowsUsername);
+        UsernameText.Visibility = ToVisibility(layout.ShowsUsername);
+        IndexSectionAccessKeys();
+    }
+
+    private static Visibility ToVisibility(bool visible) =>
+        visible ? Visibility.Visible : Visibility.Collapsed;
 
     private void ShowValidation(string message, Control control)
     {
@@ -467,11 +521,13 @@ public partial class ProfileEditorWindow : Window
 
     private void IndexSectionAccessKeys()
     {
+        _sectionAccessKeys.Clear();
         for (var index = 0; index < _sectionPanels.Length; index++)
         {
             foreach (var owner in LogicalDescendants(_sectionPanels[index]).OfType<Control>())
             {
                 if (owner is Label or CheckBox &&
+                    owner.Visibility == Visibility.Visible &&
                     owner is ContentControl { Content: string text } &&
                     TryGetAccessKey(text, out var key))
                 {

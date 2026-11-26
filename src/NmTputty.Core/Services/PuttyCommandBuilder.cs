@@ -31,13 +31,14 @@ public sealed class PuttyCommandBuilder
             arguments.Add(profile.Host.Trim());
         }
 
-        if (profile.Port is > 0 && profile.Protocol != ConnectionProtocol.Serial)
+        if (profile.Port is > 0 && ConnectionProtocolTraits.UsesNetworkPort(profile.Protocol))
         {
             arguments.Add("-P");
             arguments.Add(profile.Port.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        if (!string.IsNullOrWhiteSpace(profile.Username))
+        if (!string.IsNullOrWhiteSpace(profile.Username) &&
+            ConnectionProtocolTraits.UsesUsername(profile.Protocol))
         {
             arguments.Add("-l");
             arguments.Add(profile.Username.Trim());
