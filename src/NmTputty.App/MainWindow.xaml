@@ -356,6 +356,11 @@
                           Header="_Quick connect"
                           InputGestureText="Ctrl+T"
                           Click="FocusQuickConnect_Click" />
+                <MenuItem Header="_Attach terminal window…"
+                          AutomationProperties.AutomationId="AttachPuttyWindowMenuItem"
+                          AutomationProperties.Name="Attach standalone terminal window"
+                          AutomationProperties.HelpText="Choose a standalone PuTTY or KiTTY window and attach it as a temporary session."
+                          Click="AttachPuttyWindow_Click" />
                 <Separator />
                 <MenuItem x:Name="NewServerMenu" Header="Add _server…"
                           InputGestureText="Ctrl+N"
@@ -441,39 +446,38 @@
                               Click="ResetDockedLayout_Click" />
                 </MenuItem>
                 <Separator />
-                <MenuItem x:Name="LightThemeMenu"
-                          Header="_Light theme"
-                          Tag="Light"
-                          IsCheckable="True"
-                          AutomationProperties.AutomationId="LightThemeMenuItem"
-                          Click="Theme_Click" />
-                <MenuItem x:Name="DarkThemeMenu"
-                          Header="_Dark theme"
-                          Tag="Dark"
-                          IsCheckable="True"
-                          AutomationProperties.AutomationId="DarkThemeMenuItem"
-                          Click="Theme_Click" />
-                <MenuItem x:Name="SystemThemeMenu"
-                          Header="_System theme"
-                          Tag="System"
-                          IsCheckable="True"
-                          AutomationProperties.AutomationId="SystemThemeMenuItem"
-                          Click="Theme_Click" />
-                <MenuItem x:Name="CustomThemeMenu"
-                          Header="_Custom theme"
-                          Tag="Custom"
-                          IsCheckable="True"
-                          AutomationProperties.AutomationId="CustomThemeMenuItem"
-                          Click="Theme_Click" />
+                <MenuItem Header="T_heme"
+                          AutomationProperties.AutomationId="ThemeMenu"
+                          AutomationProperties.HelpText="Quickly switch the application theme. Settings, Appearance edits the custom palette.">
+                    <MenuItem x:Name="LightThemeMenu"
+                              Header="_Light"
+                              Tag="Light"
+                              IsCheckable="True"
+                              AutomationProperties.AutomationId="LightThemeMenuItem"
+                              Click="Theme_Click" />
+                    <MenuItem x:Name="DarkThemeMenu"
+                              Header="_Dark"
+                              Tag="Dark"
+                              IsCheckable="True"
+                              AutomationProperties.AutomationId="DarkThemeMenuItem"
+                              Click="Theme_Click" />
+                    <MenuItem x:Name="SystemThemeMenu"
+                              Header="_System"
+                              Tag="System"
+                              IsCheckable="True"
+                              AutomationProperties.AutomationId="SystemThemeMenuItem"
+                              Click="Theme_Click" />
+                    <MenuItem x:Name="CustomThemeMenu"
+                              Header="_Custom"
+                              Tag="Custom"
+                              IsCheckable="True"
+                              AutomationProperties.AutomationId="CustomThemeMenuItem"
+                              Click="Theme_Click" />
+                </MenuItem>
             </MenuItem>
             <MenuItem Header="_Session"
                       AutomationProperties.AutomationId="SessionMenu">
-                <MenuItem Header="_Attach terminal window…"
-                          AutomationProperties.AutomationId="AttachPuttyWindowMenuItem"
-                          AutomationProperties.Name="Attach standalone terminal window"
-                          AutomationProperties.HelpText="Choose a standalone PuTTY or KiTTY window and attach it as a temporary session."
-                          Click="AttachPuttyWindow_Click" />
-                <Separator />
+                <!-- Navigate -->
                 <MenuItem x:Name="NextSessionMenu"
                           Header="_Next session"
                           InputGestureText="Ctrl+Tab"
@@ -489,6 +493,7 @@
                           AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
                           Click="FocusTerminal_Click" />
                 <Separator />
+                <!-- Tab -->
                 <MenuItem x:Name="DuplicateSessionMenu"
                           Header="_Duplicate tab"
                           InputGestureText="Ctrl+Shift+D"
@@ -504,20 +509,34 @@
                           AutomationProperties.Name="Move selected tab left"
                           Click="MoveSessionEarlier_Click" />
                 <MenuItem x:Name="MoveSessionLaterMenu"
-                          Header="Move tab _right"
+                          Header="Move tab ri_ght"
                           AutomationProperties.Name="Move selected tab right"
                           Click="MoveSessionLater_Click" />
                 <MenuItem x:Name="DockSessionMenu"
-                          Header="_Dock selected tab"
+                          Header="D_ock selected tab"
                           SubmenuOpened="DockSessionMenu_SubmenuOpened">
                     <MenuItem Header="No other tabs"
                               IsEnabled="False" />
                 </MenuItem>
-                <Separator />
                 <MenuItem x:Name="ReconnectSessionMenu"
                           Header="_Reconnect"
                           InputGestureText="F5"
                           Click="Reconnect_Click" />
+                <MenuItem x:Name="DetachSessionMenu"
+                          Header="Detac_h"
+                          AutomationProperties.AutomationId="DetachSessionMenuItem"
+                          AutomationProperties.Name="Detach selected session"
+                          AutomationProperties.HelpText="Return the selected terminal to a standalone native window without ending its process."
+                          Click="Detach_Click" />
+                <MenuItem x:Name="CloseSessionMenu"
+                          Header="_Close"
+                          InputGestureText="Ctrl+W"
+                          AutomationProperties.AutomationId="CloseSessionMenuItem"
+                          AutomationProperties.Name="Close selected session"
+                          AutomationProperties.HelpText="Close the selected tab, ending an owned terminal or detaching an externally owned window."
+                          Click="CloseSession_Click" />
+                <Separator />
+                <!-- Terminal -->
                 <MenuItem x:Name="PuttySystemMenu"
                           Header="PuTTY system _menu"
                           Click="PuttySystemMenu_Click" />
@@ -526,15 +545,11 @@
                           AutomationProperties.AutomationId="TerminalSettingsMenuItem"
                           AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
                           Click="TerminalSettings_Click" />
-                <MenuItem x:Name="DetachSessionMenu"
-                          Header="_Detach"
-                          AutomationProperties.AutomationId="DetachSessionMenuItem"
-                          AutomationProperties.Name="Detach selected session"
-                          AutomationProperties.HelpText="Return the selected terminal to a standalone native window without ending its process."
-                          Click="Detach_Click" />
                 <Separator />
+                <!-- Input -->
                 <MenuItem x:Name="SendKeyMenu"
-                          Header="Send _key">
+                          Header="Send _key"
+                          AutomationProperties.AutomationId="SendKeyMenu">
                     <MenuItem Header="_Enter"
                               Tag="Enter"
                               Click="SendKey_Click" />
@@ -550,14 +565,11 @@
                     <MenuItem Header="_Delete"
                               Tag="Delete"
                               Click="SendKey_Click" />
-                    <MenuItem Header="_Insert"
-                              Tag="Insert"
-                              Click="SendKey_Click" />
                     <Separator />
                     <MenuItem Header="_Up"
                               Tag="Up"
                               Click="SendKey_Click" />
-                    <MenuItem Header="_Down"
+                    <MenuItem Header="Do_wn"
                               Tag="Down"
                               Click="SendKey_Click" />
                     <MenuItem Header="_Left"
@@ -566,20 +578,27 @@
                     <MenuItem Header="_Right"
                               Tag="Right"
                               Click="SendKey_Click" />
-                    <MenuItem Header="_Home"
-                              Tag="Home"
-                              Click="SendKey_Click" />
-                    <MenuItem Header="En_d"
-                              Tag="End"
-                              Click="SendKey_Click" />
-                    <MenuItem Header="Page _up"
-                              Tag="PageUp"
-                              Click="SendKey_Click" />
-                    <MenuItem Header="Page do_wn"
-                              Tag="PageDown"
-                              Click="SendKey_Click" />
                     <Separator />
-                    <MenuItem Header="_Function keys">
+                    <MenuItem Header="_Navigation keys"
+                              AutomationProperties.AutomationId="SendKeyNavigationMenu">
+                        <MenuItem Header="_Insert"
+                                  Tag="Insert"
+                                  Click="SendKey_Click" />
+                        <MenuItem Header="_Home"
+                                  Tag="Home"
+                                  Click="SendKey_Click" />
+                        <MenuItem Header="En_d"
+                                  Tag="End"
+                                  Click="SendKey_Click" />
+                        <MenuItem Header="Page _up"
+                                  Tag="PageUp"
+                                  Click="SendKey_Click" />
+                        <MenuItem Header="Page do_wn"
+                                  Tag="PageDown"
+                                  Click="SendKey_Click" />
+                    </MenuItem>
+                    <MenuItem Header="_Function keys"
+                              AutomationProperties.AutomationId="SendKeyFunctionMenu">
                         <MenuItem Header="F1" Tag="F1" Click="SendKey_Click" />
                         <MenuItem Header="F2" Tag="F2" Click="SendKey_Click" />
                         <MenuItem Header="F3" Tag="F3" Click="SendKey_Click" />
@@ -595,22 +614,16 @@
                     </MenuItem>
                 </MenuItem>
                 <MenuItem x:Name="SendCredentialMenu"
-                          Header="Send _credential…"
+                          Header="Send credent_ial…"
                           Click="SendCredential_Click" />
                 <MenuItem x:Name="SendStoredCredentialMenu"
-                          Header="Send _stored credential"
+                          Header="Send stored credential"
                           Click="SendStoredCredential_Click" />
+                <Separator />
+                <!-- Credentials -->
                 <MenuItem x:Name="ForgetStoredCredentialMenu"
                           Header="_Forget stored credential…"
                           Click="ForgetStoredCredential_Click" />
-                <Separator />
-                <MenuItem x:Name="CloseSessionMenu"
-                          Header="_Close"
-                          InputGestureText="Ctrl+W"
-                          AutomationProperties.AutomationId="CloseSessionMenuItem"
-                          AutomationProperties.Name="Close selected session"
-                          AutomationProperties.HelpText="Close the selected tab, ending an owned terminal or detaching an externally owned window."
-                          Click="CloseSession_Click" />
             </MenuItem>
             <MenuItem Header="_Tools"
                       AutomationProperties.AutomationId="ToolsMenu">
@@ -631,19 +644,9 @@
                           AutomationProperties.AutomationId="PuttyConfigurationMenuItem"
                           Click="PuttyConfiguration_Click" />
                 <Separator />
-                <MenuItem Header="_Hotkeys…"
-                          AutomationProperties.AutomationId="HotkeysMenuItem"
-                          Click="Hotkeys_Click" />
-                <MenuItem Header="_Toolbar actions…"
-                          AutomationProperties.AutomationId="ToolbarActionsMenuItem"
-                          AutomationProperties.Name="Configure toolbar actions"
-                          AutomationProperties.HelpText="Choose and arrange commands shown on the application toolbar."
-                          Click="ToolbarActions_Click" />
-                <MenuItem Header="_Appearance…"
-                          InputGestureText="Ctrl+Shift+,"
-                          Click="ShellSettings_Click" />
-                <MenuItem Header="_Settings…"
+                <MenuItem Header="Se_ttings…"
                           AutomationProperties.AutomationId="SettingsMenuItem"
+                          AutomationProperties.HelpText="Open Settings: General, Appearance, Sessions and reconnect, Hotkeys, Toolbar and Terminal. Ctrl+Shift+, opens the Appearance page."
                           Click="Settings_Click" />
             </MenuItem>
             <MenuItem Header="_Help">

@@ -2584,7 +2584,7 @@ public partial class MainWindow : Window
             "Import saved PuTTY sessions from the Import menu. Double-click a server to connect.\n\n" +
             "Drag tabs to reorder or dock them at a pane edge. Session actions include reconnect, rename, duplicate and detach. " +
             "Use Quick Send for one command/key, or Send Script for a sequence and chosen recipients.\n\n" +
-            "Choose Appearance to customize the workspace, and Settings for session restoration and reconnect. " +
+            "Open Tools → Settings to customize the workspace (Appearance, Ctrl+Shift+,), hotkeys, the toolbar, and session restoration and reconnect. " +
             "Stored credentials are managed through Windows Credential Manager.");
 
     private void FrequentlyAskedQuestions_Click(object sender, RoutedEventArgs e) =>
