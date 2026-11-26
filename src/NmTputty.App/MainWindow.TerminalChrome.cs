@@ -3,7 +3,6 @@ using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
-using NmTputty.Core.Commands;
 using NmTputty.Core.Models;
 
 namespace NmTputty.App;
@@ -77,41 +76,6 @@ public partial class MainWindow
             preferences.ShowSendBar ? "Shown" : "Hidden");
     }
 
-    private IReadOnlyList<RegisteredShellCommand> BuildTerminalChromeCommands()
-    {
-        return
-        [
-            RegisterShellCommand(
-                ShellCommandIds.ViewToggleSendBar,
-                _document.ShellPreferences.ShowSendBar
-                    ? "Hide send bar"
-                    : "Show send bar",
-                "View",
-                "Show or hide the Quick Send bar below the terminals.",
-                "quick send keys broadcast text command bar",
-                () => _ = ToggleSendBarAsync(),
-                shortcut: HotkeyLabel(HotkeyAction.FocusQuickSend),
-                changesPersistedState: true),
-            RegisterShellCommand(
-                ShellCommandIds.ViewStartPage,
-                "Open Start page",
-                "View",
-                "Show the Start page with recent connections.",
-                "home welcome recent history getting started",
-                () => StartPage_Click(this, new RoutedEventArgs()),
-                shortcut: HotkeyLabel(HotkeyAction.StartPage)),
-            RegisterShellCommand(
-                ShellCommandIds.SessionFind,
-                "Find open session",
-                "Session",
-                "Search the open terminal sessions and switch to one.",
-                "search switch filter tabs pane",
-                () => OpenSessions_Click(this, new RoutedEventArgs()),
-                shortcut: HotkeyLabel(HotkeyAction.FindSession),
-                changesPersistedState: true),
-        ];
-    }
-
     private async void FocusQuickSend()
     {
         if (!_document.ShellPreferences.ShowSendBar)
@@ -136,20 +100,6 @@ public partial class MainWindow
                 Keyboard.Focus(QuickSendText);
             },
             DispatcherPriority.Input);
-    }
-
-    private async void ToggleSendBar_Click(object sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-        await ToggleSendBarAsync();
-    }
-
-    private async void CloseSendBar_Click(object sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-        await SetSendBarVisibleAsync(false);
     }
 
     private void QuickConnectToggle_Click(object sender, RoutedEventArgs e)

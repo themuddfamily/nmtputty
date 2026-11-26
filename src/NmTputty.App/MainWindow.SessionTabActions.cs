@@ -76,28 +76,28 @@ public partial class MainWindow
     }
 
     private void SessionTabRename_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => RenameSession_Click(this, e));
+        RunTabAction(sender, () => RenameSelectedSession());
 
     private void SessionTabDuplicate_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => DuplicateSession_Click(this, e));
+        RunTabAction(sender, () => DuplicateSelectedSession());
 
     private void SessionTabReconnect_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => Reconnect_Click(this, e));
+        RunTabAction(sender, () => ReconnectSelectedSession());
 
     private void SessionTabDetach_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => Detach_Click(this, e));
+        RunTabAction(sender, () => DetachSelectedSession());
 
     private void SessionTabTerminalSettings_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => TerminalSettings_Click(this, e));
+        RunTabAction(sender, () => OpenSelectedTerminalSettings());
 
     private void SessionTabMoveLeft_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => MoveSessionEarlier_Click(this, e));
+        RunTabAction(sender, () => MoveSelectedSessionEarlier());
 
     private void SessionTabMoveRight_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => MoveSessionLater_Click(this, e));
+        RunTabAction(sender, () => MoveSelectedSessionLater());
 
     private void SessionTabClose_Click(object sender, RoutedEventArgs e) =>
-        RunTabAction(sender, () => CloseSession_Click(this, e));
+        RunTabAction(sender, () => CloseSelectedSession());
 
     private void SessionTabPuttyMenu_Click(object sender, RoutedEventArgs e)
     {
@@ -131,7 +131,7 @@ public partial class MainWindow
 
     private void RunTabAction(object sender, Action execute)
     {
-        if (_closing ||
+        if (Shell.IsClosing ||
             sender is not MenuItem item ||
             FindTabMenu(item) is not { } menu ||
             ResolveTabMenuSession(menu) is not { } session ||

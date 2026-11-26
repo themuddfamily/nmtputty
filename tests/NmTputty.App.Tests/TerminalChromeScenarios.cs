@@ -103,7 +103,7 @@ internal static class TerminalChromeScenarios
         Check(main.RecentConnectionsEmptyText.Visibility == Visibility.Visible && main.ResumeSessionsButton.Visibility != Visibility.Visible,
             "An empty Start page does not explain recent connections or still offers Return to terminals.");
 
-        main.StartQuickConnectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ShellCommandRegistryScenarios.Click(main.StartQuickConnectButton);
         Idle(main);
         Check(main.QuickConnectPopup.IsOpen, "Start page Quick connect did not open the Quick connect flyout.");
         main.QuickConnectPopup.IsOpen = false;
@@ -310,11 +310,7 @@ internal static class TerminalChromeScenarios
 
     internal static IReadOnlyList<string> CommandIds(MainWindow main)
     {
-        var commands = (System.Collections.IEnumerable)typeof(MainWindow)
-            .GetMethod("BuildCommandPaletteCommands", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(main, [])!;
-        return commands.Cast<object>()
-            .Select(command => (ShellCommandDescriptor)command.GetType().GetProperty("Descriptor")!.GetValue(command)!)
+        return main.Shell.Commands.DescribeListed()
             .Select(descriptor => descriptor.Id)
             .ToArray();
     }

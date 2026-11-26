@@ -2,18 +2,18 @@ using NmTputty.Core.Models;
 
 namespace NmTputty.App.Services;
 
-internal sealed record ConnectionProtocolOption(
+public sealed record ConnectionProtocolOption(
     ConnectionProtocol Value,
     string DisplayName)
 {
-    internal static IReadOnlyList<ConnectionProtocolOption> All { get; } =
+    public static IReadOnlyList<ConnectionProtocolOption> All { get; } =
         Enum.GetValues<ConnectionProtocol>()
             .Select(protocol => new ConnectionProtocolOption(
                 protocol,
                 GetDisplayName(protocol)))
             .ToArray();
 
-    internal static ConnectionProtocolOption For(ConnectionProtocol value) =>
+    public static ConnectionProtocolOption For(ConnectionProtocol value) =>
         All.Single(option => option.Value == value);
 
     public override string ToString() => DisplayName;

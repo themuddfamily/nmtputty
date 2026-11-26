@@ -112,8 +112,7 @@ internal static class ServerTreePresentationScenarios
                 AutomationProperties.GetAutomationId(contextMenuItem) == "MoveTreeItemContextMenuItem" &&
                 !serverMenuItem.IsEnabled && !contextMenuItem.IsEnabled && !MoveCommand(main).IsAvailable,
                 "Move to folder was not reachable, or was enabled without a selection.");
-            typeof(MainWindow).GetField("_selectedTreeItem", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                .SetValue(main, Node());
+            main.Shell.ServerTree.SelectedItem = Node();
             typeof(MainWindow).GetMethod("UpdateTreeSelectionActions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .Invoke(main, []);
             Check(serverMenuItem.IsEnabled && contextMenuItem.IsEnabled && MoveCommand(main).IsAvailable,
@@ -128,10 +127,7 @@ internal static class ServerTreePresentationScenarios
     }
 
     private static ShellCommandDescriptor MoveCommand(MainWindow main) =>
-        ((System.Collections.IEnumerable)typeof(MainWindow)
-            .GetMethod("BuildCommandPaletteCommands", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(main, [])!).Cast<object>()
-            .Select(command => (ShellCommandDescriptor)command.GetType().GetProperty("Descriptor")!.GetValue(command)!)
+        main.Shell.Commands.DescribeListed()
             .Single(descriptor => descriptor.Id == ShellCommandIds.ServerMove);
 
     private static IEnumerable<TreeItemViewModel> Enumerate(IEnumerable<TreeItemViewModel> nodes) =>

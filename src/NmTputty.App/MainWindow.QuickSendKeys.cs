@@ -36,7 +36,7 @@ public partial class MainWindow
     }
 
     private bool IsQuickSendBroadcasting =>
-        QuickSendTargeting.IsBroadcast(_quickSendTargetMode);
+        Shell.Broadcast.IsBroadcasting;
 
     private void InitializeQuickSendKeys()
     {

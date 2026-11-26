@@ -295,7 +295,7 @@ path.
 Toolbar customization builds on the same boundary. Core owns
 `ShellCommandIds`, the six-action legacy default, and normalization of an
 ordered maximum-eight ID list. WPF's `ToolbarActionsEditor` (the Settings > Toolbar
-category) edits only that list. `MainWindow` resolves each saved ID against the 35-command registration
+category) edits only that list. `MainWindow` resolves each saved ID against the 38-command registry
 snapshot, renders unknown IDs as disabled placeholders, and re-resolves the
 command plus its current availability at click time. The toolbar is a single row: the
 user-defined action strip, then a Quick connect button that opens a flyout
@@ -376,6 +376,33 @@ native PuTTY HWNDs. WPF on modern .NET gives the project:
 Avalonia and web shells were considered, but both would still need a
 Windows-only native child-window bridge. WPF keeps that critical boundary
 small and explicit.
+
+## Shell commands and view models
+
+Shell commands are defined once in an App-side `ShellCommandRegistry`, owned by
+`ShellViewModel`, which is the main window's DataContext. Each command has a
+stable ID from Core (`ShellCommandIds` for palette and toolbar commands,
+`ShellAuxiliaryCommandIds` for menu- and hotkey-only commands), a label,
+gesture, glyph, availability with an explanation, and an action. The registry
+exposes each command as an availability-gated WPF `ICommand`, used by
+configured toolbar actions, and as an always-executable `MenuCommand`, which
+menu items and buttons bind by ID in XAML. Menu items whose enabled state
+follows availability bind `IsEnabled` to `IsAvailable`, because WPF only
+re-queries a menu item's `CanExecute` while its submenu is open. The command
+palette lists `DescribeListed()` snapshots, so unavailable commands stay
+discoverable with their reason. Hotkeys route through Core's
+`HotkeyCommandRouting`, and toolbar AutomationIds and help text come from
+`ToolbarCommandPresentation`.
+
+Area state lives in `ServerTreeViewModel`, `SessionStripViewModel` (including a
+`SessionCommandAvailability` snapshot shared by menus, toolbar and palette),
+`QuickConnectViewModel` and `BroadcastViewModel`. Pure rules live in Core
+(`SessionNavigation`, `WorkspaceNaming`, `QuickConnectRequest`). Native
+terminal hosting, docking visuals, focus interop, dialogs and persistence stay
+in `MainWindow`, split into `MainWindow.<Area>.cs` partial files, with
+`MainWindow.CommandDefinitions.cs` holding the registry definitions. Moving
+dialog-driven tree editing and connect orchestration into the view models needs
+dialog and terminal-host service interfaces first.
 
 ## Dependency direction
 

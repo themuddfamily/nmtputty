@@ -68,6 +68,7 @@ var scenarioGroups = new (string Name, Action Run)[]
     ("PuTTY session refresh", NmTputty.Core.Tests.PuttySessionRefreshScenarios.RunAll),
     ("Connection sources", NmTputty.Core.Tests.ConnectionSourceScenarios.RunAll),
     ("Shell preferences", NmTputty.Core.Tests.ShellPreferencesScenarios.RunAll),
+    ("Shell command routing", NmTputty.Core.Tests.ShellCommandRoutingScenarios.RunAll),
     ("Theme palette tokens and migration", NmTputty.Core.Tests.ThemePaletteScenarios.RunAll),
     ("Folder colour tags and schema 12 migration", NmTputty.Core.Tests.FolderColorTagScenarios.RunAll),
     ("Server-tree transfer", NmTputty.Core.Tests.ServerTreeTransferScenarios.RunAll),

@@ -19,37 +19,33 @@ public partial class MainWindow
 {
     private const double BroadcastOutlineThickness = 3;
     private readonly List<(Panel Parent, Border Outline)> _broadcastOutlines = [];
-    private QuickSendTargetMode _quickSendTargetMode = QuickSendTargetMode.Selected;
     private bool _updatingQuickSendTarget;
 
     /// <summary>Who Quick Send currently addresses.</summary>
-    internal QuickSendTargetMode QuickSendTargetMode => _quickSendTargetMode;
+    internal QuickSendTargetMode QuickSendTargetMode => Shell.Broadcast.TargetMode;
 
     /// <summary>Sessions a Quick Send would address right now.</summary>
     internal IReadOnlyList<TerminalSessionViewModel> ResolveQuickSendCandidates() =>
-        QuickSendTargeting.Resolve(
-            _quickSendTargetMode,
-            Sessions,
-            SessionStrip.SelectedItem as TerminalSessionViewModel,
-            session => session.IncludeInBroadcast);
+        Shell.Broadcast.ResolveCandidates(
+            SessionStrip.SelectedItem as TerminalSessionViewModel);
 
     /// <summary>Switches the Quick Send target and refreshes every indicator.</summary>
     internal void SetQuickSendTargetMode(QuickSendTargetMode mode)
     {
-        _quickSendTargetMode = Enum.IsDefined(mode) ? mode : QuickSendTargetMode.Selected;
+        Shell.Broadcast.TargetMode = mode;
         _updatingQuickSendTarget = true;
         try
         {
             QuickSendTarget.SelectedItem = QuickSendTarget.Items
                 .OfType<ComboBoxItem>()
-                .First(item => (string)item.Tag == _quickSendTargetMode.ToString());
+                .First(item => (string)item.Tag == Shell.Broadcast.TargetMode.ToString());
         }
         finally
         {
             _updatingQuickSendTarget = false;
         }
 
-        QuickSendChooseButton.Visibility = _quickSendTargetMode == QuickSendTargetMode.Chosen
+        QuickSendChooseButton.Visibility = Shell.Broadcast.TargetMode == QuickSendTargetMode.Chosen
             ? Visibility.Visible
             : Visibility.Collapsed;
         // Re-render panes so host margins make room for (or drop) outlines.
@@ -96,7 +92,7 @@ public partial class MainWindow
     {
         _ = sender;
         if (e.PropertyName == nameof(TerminalSessionViewModel.IncludeInBroadcast) &&
-            _quickSendTargetMode == QuickSendTargetMode.Chosen)
+            Shell.Broadcast.TargetMode == QuickSendTargetMode.Chosen)
         {
             UpdateBroadcastIndicators();
         }
@@ -109,7 +105,7 @@ public partial class MainWindow
             return;
         }
 
-        var broadcasting = QuickSendTargeting.IsBroadcast(_quickSendTargetMode);
+        var broadcasting = Shell.Broadcast.IsBroadcasting;
         var targets = broadcasting
             ? ResolveQuickSendCandidates().ToHashSet()
             : [];
@@ -118,7 +114,7 @@ public partial class MainWindow
             session.IsBroadcastTarget = targets.Contains(session);
         }
 
-        var text = QuickSendTargeting.DescribeBroadcast(_quickSendTargetMode, targets.Count);
+        var text = Shell.Broadcast.DescribeTargets(targets.Count);
         BroadcastBanner.Visibility = broadcasting ? Visibility.Visible : Visibility.Collapsed;
         if (!string.Equals(BroadcastBannerText.Text, text, StringComparison.Ordinal))
         {
@@ -141,7 +137,7 @@ public partial class MainWindow
         }
 
         _broadcastOutlines.Clear();
-        if (_showStartPage)
+        if (Shell.IsStartPageRequested)
         {
             return;
         }

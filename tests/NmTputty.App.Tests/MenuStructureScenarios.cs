@@ -103,10 +103,7 @@ internal static class MenuStructureScenarios
 
     private static void CheckCommandPaletteKeepsSettingsEntries(MainWindow main)
     {
-        var commands = ((System.Collections.IEnumerable)typeof(MainWindow)
-            .GetMethod("BuildCommandPaletteCommands", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(main, [])!).Cast<object>()
-            .Select(command => (ShellCommandDescriptor)command.GetType().GetProperty("Descriptor")!.GetValue(command)!)
+        var commands = main.Shell.Commands.DescribeListed()
             .Select(descriptor => descriptor.Id)
             .ToHashSet();
         Check(new[] { ShellCommandIds.ToolsAppearance, ShellCommandIds.ToolsHotkeys, ShellCommandIds.ToolsToolbarActions, ShellCommandIds.ToolsSettings }

@@ -56,7 +56,7 @@ The first runnable vertical slice is complete:
 - restored window/sidebar placement and user-editable foreground-scoped hotkeys
   (Settings > Hotkeys); a compact always-visible status-bar action opens the
   editor and reliably returns keyboard focus across process/thread boundaries to the selected terminal
-- a bounded, searchable 35-command palette available from Tools, the
+- a bounded, searchable 38-command palette available from Tools, the
   always-visible status bar, and configurable `Ctrl+Shift+P`; unavailable
   actions remain discoverable with an explanation, while Run delegates to the
   same existing shell action as menus and toolbar controls

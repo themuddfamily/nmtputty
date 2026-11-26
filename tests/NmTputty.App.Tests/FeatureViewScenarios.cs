@@ -146,14 +146,13 @@ internal static class FeatureViewScenarios
         };
         var main = new MainWindow(new MemoryStore(), bottomDocument, false);
         Check(Grid.GetRow(Named<Grid>(main, "SessionHeader")) == 1 && Grid.GetRow(Named<Grid>(main, "TerminalSurface")) == 0, "Bottom tabs were not placed below the terminal surface.");
-        var highlight = typeof(MainWindow).GetMethod("HighlightTreeItem", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         var nodes = main.TreeRoots.ToArray();
-        highlight.Invoke(main, [nodes[0], false, false]);
-        highlight.Invoke(main, [nodes[1], true, false]);
+        main.Shell.ServerTree.Highlight(nodes[0], false, false);
+        main.Shell.ServerTree.Highlight(nodes[1], true, false);
         Check(nodes.All(node => node.IsHighlighted) && !bottomDocument.Profiles[1].IncludeInBatch, "Ctrl selection did not independently highlight servers.");
-        highlight.Invoke(main, [nodes[1], true, false]);
+        main.Shell.ServerTree.Highlight(nodes[1], true, false);
         Check(nodes[0].IsHighlighted && !nodes[1].IsHighlighted, "Ctrl deselection retained the clicked server in the action set.");
-        highlight.Invoke(main, [nodes[0], false, true]);
+        main.Shell.ServerTree.Highlight(nodes[0], false, true);
         Check(nodes.All(node => node.IsHighlighted), "Shift selection did not extend the visible range.");
         var originalIds = bottomDocument.Profiles.Select(profile => profile.Id).ToHashSet();
         var tree = Named<TreeView>(main, "ServerTree");
@@ -177,6 +176,7 @@ internal static class FeatureViewScenarios
         MenuStructureScenarios.RunAll();
         ServerTreePresentationScenarios.RunAll();
         SessionTabPresentationScenarios.RunAll();
+        ShellCommandRegistryScenarios.RunAll();
         ProfileEditorViewScenarios.RunAll();
         CheckModalSaves(source);
         Console.WriteLine("PASS private-desktop WPF picker, credential clearing, modal saves, Ctrl-drop, multi-selection, bottom tabs and command-reference checks");
@@ -406,10 +406,10 @@ internal static class FeatureViewScenarios
             TerminalChromeScenarios.Run(main);
             foreach (var (handler, expected) in new[]
             {
-                ("ShellSettings_Click", SettingsCategory.Appearance),
-                ("Hotkeys_Click", SettingsCategory.Hotkeys),
-                ("ToolbarActions_Click", SettingsCategory.Toolbar),
-                ("Settings_Click", SettingsCategory.Toolbar),
+                (ShellCommandIds.ToolsAppearance, SettingsCategory.Appearance),
+                (ShellCommandIds.ToolsHotkeys, SettingsCategory.Hotkeys),
+                (ShellCommandIds.ToolsToolbarActions, SettingsCategory.Toolbar),
+                (ShellCommandIds.ToolsSettings, SettingsCategory.Toolbar),
             })
             {
                 SettingsCategory? opened = null;
@@ -419,8 +419,7 @@ internal static class FeatureViewScenarios
                     opened = open?.SelectedCategory;
                     open?.Close();
                 }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                typeof(MainWindow).GetMethod(handler, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
-                    .Invoke(main, [main, new RoutedEventArgs()]);
+                main.Shell.Commands.Invoke(handler);
                 Check(opened == expected, $"{handler} opened Settings on {opened?.ToString() ?? "nothing"} instead of {expected}.");
             }
         }

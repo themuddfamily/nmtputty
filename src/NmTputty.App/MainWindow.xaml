@@ -444,55 +444,55 @@
             </Menu.Resources>
             <MenuItem Header="_Server"
                       AutomationProperties.AutomationId="ServerMenu">
-                <MenuItem x:Name="ConnectHighlightedMenu" Header="_Connect" InputGestureText="Enter" Click="Connect_Click" />
+                <MenuItem x:Name="ConnectHighlightedMenu" Header="_Connect" InputGestureText="Enter" Command="{Binding Commands[server.connect].MenuCommand}" />
                 <MenuItem x:Name="ConnectCheckedMenu"
                           Header="Connect _checked"
                           InputGestureText="Ctrl+Enter"
-                          Click="ConnectChecked_Click" />
+                          Command="{Binding Commands[server.connect-checked].MenuCommand}" />
                 <MenuItem x:Name="SetCheckedCredentialsMenu"
                           Header="Update checked servers…"
-                          IsEnabled="False"
-                          Click="SetCheckedCredentials_Click" />
+                          Command="{Binding Commands[server.update-checked].MenuCommand}"
+                          IsEnabled="{Binding Commands[server.update-checked].IsAvailable}" />
                 <MenuItem x:Name="QuickConnectMenu"
                           Header="_Quick connect"
                           InputGestureText="Ctrl+T"
-                          Click="FocusQuickConnect_Click" />
+                          Command="{Binding Commands[server.quick-connect.focus].MenuCommand}" />
                 <MenuItem Header="_Attach terminal window…"
                           AutomationProperties.AutomationId="AttachPuttyWindowMenuItem"
                           AutomationProperties.Name="Attach standalone terminal window"
                           AutomationProperties.HelpText="Choose a standalone PuTTY or KiTTY window and attach it as a temporary session."
-                          Click="AttachPuttyWindow_Click" />
+                          Command="{Binding Commands[session.attach].MenuCommand}" />
                 <Separator />
                 <MenuItem x:Name="NewServerMenu" Header="Add _server…"
                           InputGestureText="Ctrl+N"
                           AutomationProperties.AutomationId="AddServerMenuItem"
                           AutomationProperties.Name="Add server"
-                          Click="AddServer_Click" />
-                <MenuItem x:Name="NewFolderMenu" Header="Add _folder…" Click="AddFolder_Click" />
+                          Command="{Binding Commands[server.add].MenuCommand}" />
+                <MenuItem x:Name="NewFolderMenu" Header="Add _folder…" Command="{Binding Commands[server.folder.add].MenuCommand}" />
                 <MenuItem x:Name="EditTreeItemMenu" Header="_Edit…"
                           InputGestureText="F2"
                           AutomationProperties.AutomationId="EditTreeItemMenuItem"
                           AutomationProperties.Name="Edit selected tree item"
-                          Click="Edit_Click" />
+                          Command="{Binding Commands[server.edit].MenuCommand}" />
                 <MenuItem x:Name="MoveTreeItemMenu"
                           Header="_Move to folder…"
                           AutomationProperties.AutomationId="MoveTreeItemMenuItem"
                           AutomationProperties.HelpText="Choose a valid folder for the selected server or folder without using drag and drop."
                           AutomationProperties.Name="Move selected tree item to folder"
-                          IsEnabled="False"
-                          Click="MoveTreeItem_Click" />
-                <MenuItem x:Name="DuplicateTreeItemMenu" Header="_Duplicate" Click="Duplicate_Click" />
+                          Command="{Binding Commands[server.move].MenuCommand}"
+                          IsEnabled="{Binding Commands[server.move].IsAvailable}" />
+                <MenuItem x:Name="DuplicateTreeItemMenu" Header="_Duplicate" Command="{Binding Commands[server.duplicate].MenuCommand}" />
                 <MenuItem Header="_Copy"
                           InputGestureText="Ctrl+C"
-                          Click="CopyTreeItem_Click" />
+                          Command="{Binding Commands[server.copy].MenuCommand}" />
                 <MenuItem Header="_Paste"
                           InputGestureText="Ctrl+V"
-                          Click="PasteTreeItem_Click" />
+                          Command="{Binding Commands[server.paste].MenuCommand}" />
                 <MenuItem x:Name="DeleteServersMenu" Header="_Delete"
                           InputGestureText="Delete"
                           AutomationProperties.AutomationId="DeleteTreeItemMenuItem"
                           AutomationProperties.Name="Delete selected tree item"
-                          Click="Delete_Click" />
+                          Command="{Binding Commands[server.delete].MenuCommand}" />
                 <Separator />
                 <MenuItem x:Name="ImportMenu"
                           Header="_Import / Export"
@@ -502,56 +502,51 @@
                     <MenuItem x:Name="ExportServersMenu"
                               Header="E_xport server tree…"
                               AutomationProperties.AutomationId="ExportServerTreeMenuItem"
-                              Click="ExportTree_Click" />
+                              Command="{Binding Commands[server.export-tree].MenuCommand}" />
                 </MenuItem>
                 <Separator />
-                <MenuItem Header="E_xit" Click="Exit_Click" />
+                <MenuItem Header="E_xit" Command="{Binding Commands[shell.exit].MenuCommand}" />
             </MenuItem>
             <MenuItem Header="_View"
                       AutomationProperties.AutomationId="ViewMenu">
-                <MenuItem x:Name="ToggleSessionsPaneMenu" Header="Show / hide open sessions" Click="ToggleSessionsPane_Click" />
+                <MenuItem x:Name="ToggleSessionsPaneMenu" Header="Show / hide open sessions" Command="{Binding Commands[view.toggle-sessions-pane].MenuCommand}" />
                 <MenuItem x:Name="ShowServerTreeMenu"
                           Header="Show server _tree"
                           IsCheckable="True"
                           IsChecked="True"
-                          Click="ToggleServerTree_Click" />
+                          Command="{Binding Commands[view.toggle-sidebar].MenuCommand}" />
                 <MenuItem x:Name="FocusServerTreeMenu"
                           Header="_Focus server tree"
                           InputGestureText="Ctrl+Shift+E"
-                          Click="FocusServerTree_Click" />
+                          Command="{Binding Commands[view.focus-server-tree].MenuCommand}" />
                 <Separator />
                 <MenuItem Header="Terminal _layout"
                           AutomationProperties.AutomationId="TerminalLayoutMenu">
                     <MenuItem x:Name="SingleLayoutMenu"
                               Header="_Tabbed"
-                              Tag="Single"
                               IsCheckable="True"
-                              Click="Layout_Click" />
+                              Command="{Binding Commands[view.layout.tabbed].MenuCommand}" />
                     <MenuItem x:Name="GridLayoutMenu"
                               Header="_Grid"
-                              Tag="Grid"
                               IsCheckable="True"
-                              Click="Layout_Click" />
+                              Command="{Binding Commands[view.layout.grid].MenuCommand}" />
                     <MenuItem x:Name="ColumnsLayoutMenu"
                               Header="_Columns"
-                              Tag="Columns"
                               IsCheckable="True"
-                              Click="Layout_Click" />
+                              Command="{Binding Commands[view.layout.columns].MenuCommand}" />
                     <MenuItem x:Name="RowsLayoutMenu"
                               Header="_Rows"
-                              Tag="Rows"
                               IsCheckable="True"
-                              Click="Layout_Click" />
+                              Command="{Binding Commands[view.layout.rows].MenuCommand}" />
                     <MenuItem x:Name="DockedLayoutMenu"
                               Header="_Docked panes"
-                              Tag="Docked"
                               IsCheckable="True"
-                              Click="Layout_Click" />
+                              Command="{Binding Commands[view.layout.docked].MenuCommand}" />
                     <Separator />
                     <MenuItem Header="_Reset docked layout"
                               AutomationProperties.AutomationId="ResetDockedLayoutMenuItem"
                               AutomationProperties.HelpText="Rebuild docked panes from the current tab order without reconnecting sessions."
-                              Click="ResetDockedLayout_Click" />
+                              Command="{Binding Commands[view.layout.reset-docked].MenuCommand}" />
                 </MenuItem>
                 <Separator />
                 <MenuItem Header="T_heme"
@@ -589,37 +584,42 @@
                 <MenuItem x:Name="NextSessionMenu"
                           Header="_Next session"
                           InputGestureText="Ctrl+Tab"
-                          Click="NextSession_Click" />
+                          Command="{Binding Commands[session.next].MenuCommand}" />
                 <MenuItem x:Name="PreviousSessionMenu"
                           Header="_Previous session"
                           InputGestureText="Ctrl+Shift+Tab"
-                          Click="PreviousSession_Click" />
+                          Command="{Binding Commands[session.previous].MenuCommand}" />
                 <MenuItem x:Name="FocusTerminalMenu"
                           Header="_Toggle application / terminal focus"
                           InputGestureText="Ctrl+OemTilde"
                           AutomationProperties.AutomationId="FocusTerminalMenuItem"
                           AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
-                          Click="FocusTerminal_Click" />
+                          Command="{Binding Commands[session.focus-terminal].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.focus-terminal].IsAvailable}" />
                 <Separator />
                 <!-- Tab -->
                 <MenuItem x:Name="DuplicateSessionMenu"
                           Header="_Duplicate tab"
                           InputGestureText="Ctrl+Shift+D"
-                          Click="DuplicateSession_Click" />
+                          Command="{Binding Commands[session.duplicate].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.duplicate].IsAvailable}" />
                 <MenuItem x:Name="RenameSessionMenu"
                           Header="R_ename tab…"
                           AutomationProperties.AutomationId="RenameSessionMenuItem"
                           AutomationProperties.Name="Rename selected tab"
                           AutomationProperties.HelpText="Change only the selected open tab title, without changing its saved profile name."
-                          Click="RenameSession_Click" />
+                          Command="{Binding Commands[session.rename].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.rename].IsAvailable}" />
                 <MenuItem x:Name="MoveSessionEarlierMenu"
                           Header="Move tab _left"
                           AutomationProperties.Name="Move selected tab left"
-                          Click="MoveSessionEarlier_Click" />
+                          Command="{Binding Commands[session.move-earlier].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.move-earlier].IsAvailable}" />
                 <MenuItem x:Name="MoveSessionLaterMenu"
                           Header="Move tab ri_ght"
                           AutomationProperties.Name="Move selected tab right"
-                          Click="MoveSessionLater_Click" />
+                          Command="{Binding Commands[session.move-later].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.move-later].IsAvailable}" />
                 <MenuItem x:Name="DockSessionMenu"
                           Header="D_ock selected tab"
                           SubmenuOpened="DockSessionMenu_SubmenuOpened">
@@ -629,30 +629,34 @@
                 <MenuItem x:Name="ReconnectSessionMenu"
                           Header="_Reconnect"
                           InputGestureText="F5"
-                          Click="Reconnect_Click" />
+                          Command="{Binding Commands[session.reconnect].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.reconnect].IsAvailable}" />
                 <MenuItem x:Name="DetachSessionMenu"
                           Header="Detac_h"
                           AutomationProperties.AutomationId="DetachSessionMenuItem"
                           AutomationProperties.Name="Detach selected session"
                           AutomationProperties.HelpText="Return the selected terminal to a standalone native window without ending its process."
-                          Click="Detach_Click" />
+                          Command="{Binding Commands[session.detach].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.detach].IsAvailable}" />
                 <MenuItem x:Name="CloseSessionMenu"
                           Header="_Close"
                           InputGestureText="Ctrl+W"
                           AutomationProperties.AutomationId="CloseSessionMenuItem"
                           AutomationProperties.Name="Close selected session"
                           AutomationProperties.HelpText="Close the selected tab, ending an owned terminal or detaching an externally owned window."
-                          Click="CloseSession_Click" />
+                          Command="{Binding Commands[session.close].MenuCommand}" />
                 <Separator />
                 <!-- Terminal -->
                 <MenuItem x:Name="PuttySystemMenu"
                           Header="PuTTY system _menu"
-                          Click="PuttySystemMenu_Click" />
+                          Command="{Binding Commands[session.native-menu].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.native-menu].IsAvailable}" />
                 <MenuItem x:Name="TerminalSettingsMenu"
                           Header="Change terminal _settings…"
                           AutomationProperties.AutomationId="TerminalSettingsMenuItem"
                           AutomationProperties.HelpText="Open the selected terminal's native settings dialog."
-                          Click="TerminalSettings_Click" />
+                          Command="{Binding Commands[session.terminal-settings].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.terminal-settings].IsAvailable}" />
                 <Separator />
                 <!-- Input -->
                 <MenuItem x:Name="SendKeyMenu"
@@ -723,15 +727,18 @@
                 </MenuItem>
                 <MenuItem x:Name="SendCredentialMenu"
                           Header="Send credent_ial…"
-                          Click="SendCredential_Click" />
+                          Command="{Binding Commands[session.send-credential].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.send-credential].IsAvailable}" />
                 <MenuItem x:Name="SendStoredCredentialMenu"
                           Header="Send stored credential"
-                          Click="SendStoredCredential_Click" />
+                          Command="{Binding Commands[session.send-stored-credential].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.send-stored-credential].IsAvailable}" />
                 <Separator />
                 <!-- Credentials -->
                 <MenuItem x:Name="ForgetStoredCredentialMenu"
                           Header="_Forget stored credential…"
-                          Click="ForgetStoredCredential_Click" />
+                          Command="{Binding Commands[session.forget-stored-credential].MenuCommand}"
+                          IsEnabled="{Binding Commands[session.forget-stored-credential].IsAvailable}" />
             </MenuItem>
             <MenuItem Header="_Tools"
                       AutomationProperties.AutomationId="ToolsMenu">
@@ -741,29 +748,29 @@
                           AutomationProperties.AutomationId="CommandPaletteMenuItem"
                           AutomationProperties.Name="Open command palette"
                           AutomationProperties.HelpText="Search and run an available application command."
-                          Click="CommandPalette_Click" />
+                          Command="{Binding Commands[shell.command-palette].MenuCommand}" />
                 <Separator />
                 <MenuItem x:Name="SendScriptMenu"
                           Header="_Send script…"
                           InputGestureText="Ctrl+Shift+S"
                           AutomationProperties.AutomationId="SendScriptMenuItem"
-                          Click="SendScript_Click" />
+                          Command="{Binding Commands[session.send-script].MenuCommand}" />
                 <MenuItem Header="_PuTTY configuration…"
                           AutomationProperties.AutomationId="PuttyConfigurationMenuItem"
-                          Click="PuttyConfiguration_Click" />
+                          Command="{Binding Commands[tools.putty-configuration].MenuCommand}" />
                 <Separator />
                 <MenuItem Header="Se_ttings…"
                           AutomationProperties.AutomationId="SettingsMenuItem"
                           AutomationProperties.HelpText="Open Settings: General, Appearance, Sessions and reconnect, Hotkeys, Toolbar and Terminal. Ctrl+Shift+, opens the Appearance page."
-                          Click="Settings_Click" />
+                          Command="{Binding Commands[tools.settings].MenuCommand}" />
             </MenuItem>
             <MenuItem Header="_Help">
-                <MenuItem Header="_Start page" Click="StartPage_Click" />
-                <MenuItem Header="_Getting started…" Click="GettingStarted_Click" />
-                <MenuItem Header="_Frequently asked questions…" Click="FrequentlyAskedQuestions_Click" />
-                <MenuItem Header="_Script commands and keys…" Click="ScriptReference_Click" />
-                <MenuItem Header="_About NMT PuTTY" Click="About_Click" />
-                <MenuItem Header="Check for _updates…" Click="CheckUpdates_Click" />
+                <MenuItem Header="_Start page" Command="{Binding Commands[view.start-page].MenuCommand}" />
+                <MenuItem Header="_Getting started…" Command="{Binding Commands[help.getting-started].MenuCommand}" />
+                <MenuItem Header="_Frequently asked questions…" Command="{Binding Commands[help.faq].MenuCommand}" />
+                <MenuItem Header="_Script commands and keys…" Command="{Binding Commands[help.script-reference].MenuCommand}" />
+                <MenuItem Header="_About NMT PuTTY" Command="{Binding Commands[help.about].MenuCommand}" />
+                <MenuItem Header="Check for _updates…" Command="{Binding Commands[help.check-updates].MenuCommand}" />
             </MenuItem>
         </Menu>
 
@@ -858,7 +865,8 @@
                                       AutomationProperties.HelpText="Connection protocol for this unsaved connection."
                                       DisplayMemberPath="DisplayName"
                                       TextSearch.TextPath="DisplayName"
-                                      SelectionChanged="QuickProtocol_SelectionChanged" />
+                                      ItemsSource="{Binding QuickConnect.Protocols}"
+                                      SelectedItem="{Binding QuickConnect.SelectedProtocol}" />
                             <TextBlock Grid.Row="2"
                                        Margin="0,0,12,8"
                                        VerticalAlignment="Center"
@@ -872,6 +880,7 @@
                                      AutomationProperties.Name="Quick connect host"
                                      AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
                                      ToolTip="Hostname or IP address"
+                                     Text="{Binding QuickConnect.Host, UpdateSourceTrigger=PropertyChanged}"
                                      KeyDown="QuickHost_KeyDown" />
                             <TextBlock Grid.Row="3"
                                        Margin="0,0,12,8"
@@ -888,7 +897,7 @@
                                      AutomationProperties.Name="Quick connect port"
                                      AutomationProperties.HelpText="Port for this unsaved connection."
                                      ToolTip="Port"
-                                     Text="22"
+                                     Text="{Binding QuickConnect.Port, UpdateSourceTrigger=PropertyChanged}"
                                      KeyDown="QuickHost_KeyDown" />
                             <TextBlock Grid.Row="4"
                                        Margin="0,0,12,8"
@@ -903,6 +912,7 @@
                                      AutomationProperties.Name="Quick connect username"
                                      AutomationProperties.HelpText="Optional username for this unsaved connection."
                                      ToolTip="Username (optional)"
+                                     Text="{Binding QuickConnect.Username, UpdateSourceTrigger=PropertyChanged}"
                                      KeyDown="QuickHost_KeyDown" />
                             <DockPanel Grid.Row="5"
                                        Grid.ColumnSpan="2"
@@ -919,7 +929,7 @@
                                         AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
                                         Style="{StaticResource AccentButtonStyle}"
                                         Content="Open"
-                                        Click="QuickConnect_Click" />
+                                        Command="{Binding QuickConnect.OpenCommand}" />
                             </DockPanel>
                         </Grid>
                     </Border>
@@ -949,7 +959,7 @@
                         AutomationProperties.AutomationId="SendBarToggleButton"
                         AutomationProperties.Name="Show or hide send bar"
                         AutomationProperties.HelpText="Toggle the Quick Send bar below the terminals."
-                        Click="ToggleSendBar_Click">
+                        Command="{Binding Commands[view.toggle-send-bar].MenuCommand}">
                     <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE724;" />
                 </Button>
@@ -959,7 +969,7 @@
                         AutomationProperties.AutomationId="CommandPaletteAccessButton"
                         AutomationProperties.Name="Open command palette"
                         AutomationProperties.HelpText="Search and run an available application command. Shortcut Control+Shift+P."
-                        Click="CommandPalette_Click">
+                        Command="{Binding Commands[shell.command-palette].MenuCommand}">
                     <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE8D2;" />
                 </Button>
@@ -971,7 +981,8 @@
                         AutomationProperties.AutomationId="FocusTerminalAccessButton"
                         AutomationProperties.Name="Toggle application / terminal focus"
                         AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
-                        Click="FocusTerminal_Click">
+                        Command="{Binding Commands[session.focus-terminal].MenuCommand}"
+                        IsEnabled="{Binding Commands[session.focus-terminal].IsAvailable}">
                     <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE756;" />
                 </Button>
@@ -981,7 +992,7 @@
                         AutomationProperties.AutomationId="HotkeysAccessButton"
                         AutomationProperties.Name="Configure application hotkeys"
                         AutomationProperties.HelpText="Edit foreground-scoped application hotkeys."
-                        Click="Hotkeys_Click">
+                        Command="{Binding Commands[tools.hotkeys].MenuCommand}">
                     <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE765;" />
                 </Button>
@@ -1039,27 +1050,27 @@
                                     <Style TargetType="{x:Type Separator}"
                                            BasedOn="{StaticResource MenuSeparatorStyle}" />
                                 </ContextMenu.Resources>
-                                <MenuItem Header="Connect" Click="Connect_Click" />
+                                <MenuItem Header="Connect" Command="{Binding Commands[server.connect].MenuCommand}" />
                                 <Separator />
-                                <MenuItem Header="Add server…" Click="AddServer_Click" />
-                                <MenuItem Header="Add folder…" Click="AddFolder_Click" />
+                                <MenuItem Header="Add server…" Command="{Binding Commands[server.add].MenuCommand}" />
+                                <MenuItem Header="Add folder…" Command="{Binding Commands[server.folder.add].MenuCommand}" />
                                 <MenuItem x:Name="RenameFolderContextMenu"
                                           Header="Folder properties…"
                                           AutomationProperties.AutomationId="RenameFolderContextMenuItem"
                                           AutomationProperties.Name="Rename or colour-tag selected folder"
                                           Visibility="Collapsed"
-                                          Click="Edit_Click" />
+                                          Command="{Binding Commands[server.edit].MenuCommand}" />
                                 <MenuItem x:Name="MoveTreeItemContextMenu"
                                           Header="Move to folder…"
                                           AutomationProperties.AutomationId="MoveTreeItemContextMenuItem"
                                           AutomationProperties.HelpText="Choose a valid folder for the selected server or folder without using drag and drop."
                                           AutomationProperties.Name="Move selected tree item to folder"
-                                          IsEnabled="False"
-                                          Click="MoveTreeItem_Click" />
-                                <MenuItem Header="Duplicate" Click="Duplicate_Click" />
-                                <MenuItem Header="Copy" Click="CopyTreeItem_Click" />
-                                <MenuItem Header="Paste" Click="PasteTreeItem_Click" />
-                                <MenuItem Header="Delete" Click="Delete_Click" />
+                                          Command="{Binding Commands[server.move].MenuCommand}"
+                                          IsEnabled="{Binding Commands[server.move].IsAvailable}" />
+                                <MenuItem Header="Duplicate" Command="{Binding Commands[server.duplicate].MenuCommand}" />
+                                <MenuItem Header="Copy" Command="{Binding Commands[server.copy].MenuCommand}" />
+                                <MenuItem Header="Paste" Command="{Binding Commands[server.paste].MenuCommand}" />
+                                <MenuItem Header="Delete" Command="{Binding Commands[server.delete].MenuCommand}" />
                                 <Separator x:Name="ServerPropertiesContextSeparator"
                                            Visibility="Collapsed" />
                                 <MenuItem x:Name="ServerPropertiesContextMenu"
@@ -1068,7 +1079,7 @@
                                           AutomationProperties.Name="Server properties"
                                           AutomationProperties.HelpText="View or edit the selected saved server connection and automation settings."
                                           Visibility="Collapsed"
-                                          Click="ServerProperties_Click" />
+                                          Command="{Binding Commands[server.properties].MenuCommand}" />
                             </ContextMenu>
                         </TreeView.ContextMenu>
                     </TreeView>
@@ -1340,17 +1351,17 @@
                                     <Button x:Name="StartAddServerButton"
                                             Style="{StaticResource AccentButtonStyle}"
                                             Content="Add a server"
-                                            Click="AddServer_Click"
+                                            Command="{Binding Commands[server.add].MenuCommand}"
                                             Margin="0,0,8,8"
                                             AutomationProperties.HelpText="Create a saved connection profile." />
                                     <Button x:Name="StartQuickConnectButton"
                                             Content="Quick connect"
-                                            Click="FocusQuickConnect_Click"
+                                            Command="{Binding Commands[server.quick-connect.focus].MenuCommand}"
                                             Margin="0,0,8,8"
                                             AutomationProperties.HelpText="Open an unsaved connection to a host." />
                                     <Button x:Name="ResumeSessionsButton"
                                             Content="Return to terminals"
-                                            Click="ResumeSessions_Click"
+                                            Command="{Binding Commands[start.resume-sessions].MenuCommand}"
                                             Margin="0,0,8,8" />
                                 </WrapPanel>
 
@@ -1360,7 +1371,7 @@
                                             Style="{StaticResource StartFooterLinkStyle}"
                                             Margin="0"
                                             Content="Clear history"
-                                            Click="ClearRecentConnections_Click" />
+                                            Command="{Binding Commands[start.clear-recent].MenuCommand}" />
                                     <TextBlock Style="{StaticResource TextTitle}"
                                                Text="Recent connections"
                                                VerticalAlignment="Center" />
@@ -1415,15 +1426,15 @@
                                     <Button x:Name="StartGuideButton"
                                             Style="{StaticResource StartFooterLinkStyle}"
                                             Content="Getting started"
-                                            Click="GettingStarted_Click" />
+                                            Command="{Binding Commands[help.getting-started].MenuCommand}" />
                                     <Button x:Name="StartFaqButton"
                                             Style="{StaticResource StartFooterLinkStyle}"
                                             Content="FAQ"
-                                            Click="FrequentlyAskedQuestions_Click" />
+                                            Command="{Binding Commands[help.faq].MenuCommand}" />
                                     <Button x:Name="StartUpdateButton"
                                             Style="{StaticResource StartFooterLinkStyle}"
                                             Content="Check for updates"
-                                            Click="CheckUpdates_Click" />
+                                            Command="{Binding Commands[help.check-updates].MenuCommand}" />
                                 </WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
@@ -1477,7 +1488,7 @@
                                 AutomationProperties.AutomationId="CloseSendBarButton"
                                 AutomationProperties.Name="Hide send bar"
                                 ToolTip="Hide send bar"
-                                Click="CloseSendBar_Click">
+                                Command="{Binding Commands[view.hide-send-bar].MenuCommand}">
                             <TextBlock Style="{StaticResource IconGlyph}"
                                        FontSize="{StaticResource FontSizeCaption}"
                                        Text="&#xE711;" />
@@ -1604,9 +1615,10 @@
                                 </Border>
                             </Popup>
                             <Button x:Name="QuickSendButton" Content="Send" Click="QuickSend_Click"
+                                    IsEnabled="{Binding Broadcast.CanSend}"
                                     AutomationProperties.Name="Quick Send" />
-                            <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="{StaticResource GapLeft2}" IsEnabled="False"
-                                    Click="CancelQuickSend_Click" AutomationProperties.Name="Cancel Quick Send" />
+                            <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="{StaticResource GapLeft2}"
+                                    Command="{Binding Broadcast.CancelSendCommand}" AutomationProperties.Name="Cancel Quick Send" />
                         </WrapPanel>
                     </DockPanel>
                 </Border>
