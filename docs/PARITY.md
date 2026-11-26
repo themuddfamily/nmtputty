@@ -10,6 +10,9 @@ Reference behavior is derived from the official
 [FAQ](https://ttyplus.com/multi-tabbed-putty/faq/), and
 [changelog](https://ttyplus.com/multi-tabbed-putty/changelog/).
 
+The detailed, evidence-oriented feature inventory (formerly in the README) is
+in [FEATURES.md](FEATURES.md).
+
 Status values:
 
 - **Implemented** — present in the current source and covered by an appropriate
