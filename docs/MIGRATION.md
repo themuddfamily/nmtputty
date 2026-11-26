@@ -43,8 +43,8 @@ Windows Credential Manager and not in the workspace.
 
 1. In MTPuTTY, export the server tree, or make a private backup of
    `mtputty.xml`.
-2. In NMT PuTTY, choose **Import → MTPuTTY saved sessions…** and select the
-   XML file. The separate **PuTTY saved sessions…** item reads PuTTY's Windows
+2. In NMT PuTTY, choose **Server → Import / Export → MTPuTTY saved
+   sessions…** and select the XML file. The separate **PuTTY saved sessions…** item reads PuTTY's Windows
    registry and is not the MTPuTTY migration path. The picker starts at
    `%APPDATA%\TTYPlus\mtputty.xml` when the normal per-user configuration is
    present; browse elsewhere for a portable configuration or exported tree.
@@ -88,19 +88,32 @@ sensitive, keep both the source XML and any NMT PuTTY tree export private.
 ## Upgrading an existing NMT PuTTY workspace
 
 Workspace schema 13 adds `shellPreferences.showSendBar`, which shows the
-Quick Send bar below the terminals (toggle it from the status bar, the
-command palette or Settings > Appearance). Schema 12 and older workspaces
-load with the Send bar hidden and every other preference unchanged
-(fixture tests/fixtures/workspace/schema-12-shell-preferences.json). The
-first successful save writes schema 13.
+Quick Send bar below the terminals. Toggle it from the status bar, the
+command palette (`view.toggle-send-bar`) or Settings > Appearance. Schema 12
+and older workspaces load with the Send bar hidden and every other preference
+unchanged (fixture `tests/fixtures/workspace/schema-12-shell-preferences.json`).
+The first successful save writes schema 13.
 
 Workspace schema 12 adds an optional colour tag to each folder (`color`:
-`red`, `orange`, `yellow`, `green`, `blue` or `purple`). Servers and nested
-folders inherit the nearest tagged folder; the tag is shown as a stripe on
-session tabs and a swatch in the server tree. Schema 11 and older folders load
+`red`, `orange`, `yellow`, `green`, `blue` or `purple`), edited in the Folder
+properties dialog. Servers and nested folders inherit the nearest tagged
+folder; the tag is shown as a stripe on session tabs and the Sessions
+navigator and as a swatch in the server tree. Schema 11 and older folders load
 untagged, and untagged folders omit the field, so server-tree exports without
-tags stay readable by earlier versions. Schema 11 added semantic palette
-tokens to custom themes. The first successful save writes schema 12.
+tags stay readable by earlier versions (fixture
+`tests/fixtures/workspace/schema-11-folder-tree.json`). Copy/paste, duplicate
+and tree export/import carry the tag.
+
+Workspace schema 11 adds eight semantic tokens to custom theme palettes:
+`onAccent`, `terminalBackdrop`, `selection`, `focusRing`, `hoverSurface`,
+`pressedSurface`, `disabledText` and `tabActiveIndicator`. A custom palette
+saved with schema 10 or older has them derived from its base colours on load
+(see [Customization](CUSTOMIZATION.md#themes-and-appearance)), so an existing
+light or dark custom theme keeps its character. Invalid tokens in a schema 11
+or newer palette are repaired the same way, and saved colours are never
+rewritten for contrast; only the rendered copy is adjusted. Fixture:
+`tests/fixtures/workspace/schema-10-custom-theme.json`. The first successful
+save writes the current schema.
 
 Workspace schema 10 adds an independent startup-script delay and optional
 global fixed-interval reconnect. Older workspaces retain zero script delay
@@ -108,7 +121,7 @@ and keep global reconnect off. Existing profile reconnect choices continue
 to apply. Credential changes made in Server Properties stay in the configured
 credential provider and are rolled back if saving the profile fails.
 Layout saving remains enabled independently of session restoration, and tabs
-remain at the top until a different position is selected in Appearance.
+remain at the top until a different position is selected in Settings > Appearance.
 
 Schema 10 also adds up to 20 recent connections containing endpoint metadata
 and optional saved-profile IDs, without credentials, usernames, arguments or
@@ -116,7 +129,7 @@ scripts. History starts empty and can be cleared on the Start page. Servers
 and Open sessions tool panes save their pin, auto-hide, float and dock choices.
 Existing server-pane side and width settings remain in effect. New shortcut
 actions are added without changing existing assignments; unassigned actions
-can be configured in Hotkeys. Ctrl+` now toggles application/terminal focus,
+can be configured in Settings > Hotkeys. Ctrl+` now toggles application/terminal focus,
 and Apps (also accepted as WinMenu) opens the integrated terminal menu when a
 terminal has focus.
 
@@ -143,6 +156,6 @@ remain independent. Refresh updates source-owned endpoint metadata but preserves
 the local profile name, arguments, script, automatic-login and reconnect
 settings, batch choice, credentials, and tree placement.
 
-The first successful workspace save writes schema 10 atomically. No profile,
+The first successful workspace save writes the current schema (13) atomically. No profile,
 folder, layout, active-tab, or credential-vault data is removed by this
 migration.

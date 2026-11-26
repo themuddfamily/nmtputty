@@ -4,6 +4,28 @@ This document records repeatable development evidence for the Windows
 PuTTY-hosting path. It supplements, but does not replace, the dedicated-desktop
 release matrix in [ACCEPTANCE.md](ACCEPTANCE.md).
 
+## Design-pass status
+
+A UI design pass changed the controls several of the runs below drove through
+UI Automation. Sections that cite a removed or moved control carry a
+**UI changed in design pass; re-verification pending** note under their
+heading. Their evidence text is historical and has not been re-run against the
+new UI, and the original artifacts remain valid for the build they were
+captured from. Summary of what moved:
+
+- one Settings window (General, Appearance, Sessions & reconnect, Hotkeys,
+  Toolbar, Terminal) replaced the separate Appearance, Hotkeys and Toolbar
+  actions dialogs; the status-bar Appearance button is gone;
+- the toolbar is one row (configured actions plus a Quick connect button that
+  opens a flyout); the toolbar Start and Sessions… buttons are gone;
+- Rename, PuTTY menu, Terminal settings and Detach are in the per-tab actions
+  menu (right-click, Shift+F10, or the header More tab actions button) and the
+  Session menu rather than header buttons;
+- special keys are typed or chosen from the Send bar Keys keypad, and Send to
+  all became a Quick Send target picker with a broadcast banner;
+- Import and Export are under Server > Import / Export; the sidebar Move…
+  button is gone (Move to folder… remains in menus and the palette).
+
 ## Loopback fixture
 
 `NmTputty.NativeAcceptanceFixture` is a bounded, loopback-only Raw TCP endpoint.
@@ -429,6 +451,8 @@ closed afterward, while PIDs 71360 and 73992 remained alive.
 
 ## PuTTY and KiTTY registry import: 2026-07-25
 
+> **UI changed in design pass; re-verification pending**: import commands now live under Server > Import / Export; the top-level Import menu was removed. The evidence below is historical and was not re-run.
+
 The exact portable executable from `0.1.0-kitty-import-test`
 (`DE203E717E700441E8131D03C744FE7BC2D6D9ABD9B429999DE457C8F4DB8BB5`,
 SHA-256) opened as PID 42356. UI Automation expanded the live Server menu and
@@ -455,6 +479,8 @@ session in the separate `KiTTY sessions` root folder. The temporary registry
 tree was removed by the fixture.
 
 ## Explicit PuTTY/KiTTY reload workflow: 2026-07-25
+
+> **UI changed in design pass; re-verification pending**: import and reload commands now live under Server > Import / Export. The evidence below is historical and was not re-run.
 
 The final portable candidate
 `artifacts/session-reload-final-preview-20260725/nmtputty.exe`
@@ -485,6 +511,8 @@ resizing. The initially narrow empty-state action was widened from 210 to 250
 device-independent pixels and rechecked with its full accessible label.
 
 ## MTPuTTY XML migration UI: 2026-07-25
+
+> **UI changed in design pass; re-verification pending**: MTPuTTY import is now Server > Import / Export > MTPuTTY saved sessions. The evidence below is historical and was not re-run.
 
 A disposable portable build at
 `artifacts/mtputty-import-fixed-preview-20260725/nmtputty.exe`
@@ -524,6 +552,8 @@ unrelated PuTTY processes remained alive.
 
 ## Native JSON server-tree round trip: 2026-07-25
 
+> **UI changed in design pass; re-verification pending**: tree import and export are now under Server > Import / Export. The evidence below is historical and was not re-run.
+
 The sanitized tree from the MTPuTTY migration run was copied into a separate
 portable source using the final packaged executable. UI Automation found
 `Lab`, `Serial console`, and `Saved-session endpoint`, invoked `Export server
@@ -555,6 +585,8 @@ the user's final PID 66320 preview and unrelated PuTTY PIDs 71360 and 73992
 remained alive.
 
 ## Server-tree sorting and sidebar persistence: 2026-07-25
+
+> **UI changed in design pass; re-verification pending**: the Appearance dialog was merged into Settings > Appearance. The evidence below is historical and was not re-run.
 
 The new secret-free
 `tests/fixtures/server-tree/sort-and-sidebar.nmtptree.json` contains three
@@ -612,6 +644,8 @@ targets. PID 66320 was then closed gracefully; unrelated PuTTY PIDs 71360 and
 73992 remained alive.
 
 ## Minimal shell recovery and window placement: 2026-07-25
+
+> **UI changed in design pass; re-verification pending**: the status-bar `Application appearance` gear was removed (Tools > Settings, `Ctrl+Shift+,` and the command palette remain) and Quick connect is now a flyout. The evidence below is historical and was not re-run.
 
 Hiding the main menu and toolbar previously left only the documented
 `Ctrl+Shift+,` recovery shortcut. The status bar now includes a 28×22
@@ -1130,6 +1164,8 @@ remain in the visual matrix.
 
 ## Direct Sessions navigation and visibility persistence: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the toolbar Start and Sessions… buttons, the navigator's Sessions… button and the status-bar Appearance control were removed; the options are in Settings > Appearance. The evidence below is historical and was not re-run.
+
 The exact `0.1.0-session-navigator-final-v2` portable executable was
 71,841,534 bytes with SHA-256
 `8ca746b7ec86fa3841814753f68697359673abd2a40d305180fbbbd589a855c1`.
@@ -1173,6 +1209,8 @@ alive:
 [Machine-readable Sessions navigator acceptance summary](../artifacts/native-acceptance/session-navigator-final-v2-package-20260726/acceptance-summary.json)
 
 ## Dedicated PuTTY system menu and current border audit: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the header `PuTTY system menu` and Detach buttons were removed; both are items of the per-tab actions menu. The evidence below is historical and was not re-run.
 
 The exact `0.1.0-winmenu-final-v4` portable executable was 71,842,230 bytes
 with SHA-256
@@ -1484,6 +1522,8 @@ cursor, keyboard, or foreground state was changed by this headless stage.
 
 ## Isolated-desktop PuTTY/HwndHost soak: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: soak actions that used header buttons now go through the tab actions overflow menu or the command palette. The evidence below is historical and was not re-run.
+
 The remaining H06 work ran on a newly created, non-interactive Windows desktop.
 The harness never called a desktop-switch, foreground-activation, or global
 input API. It enumerated only that desktop, used targeted `WM_CLOSE`, and
@@ -1728,6 +1768,8 @@ scan passed. The 72,077,482-byte preview executable has SHA-256
 
 ## Accessible server-tree move and restart: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the sidebar Move… button was removed; Move to folder… is in the tree context menu, Server menu and command palette. The evidence below is historical and was not re-run.
+
 The server tree previously exposed reparenting only through pointer drag/drop,
 even though Core already provided cycle-safe move operations and atomic
 save/rollback. The sidebar now keeps an accessible **Move…** action beside
@@ -1784,6 +1826,8 @@ exceptional folder/profile saves.
 
 ## Theme selection and restart persistence: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the Appearance dialog is now the Appearance category of the unified Settings window. The evidence below is historical and was not re-run.
+
 The theme preference was previously editable through Settings and direct View
 commands, but neither the View menu nor the always-visible Appearance workflow
 communicated a single current selection. Appearance now includes a themed,
@@ -1833,6 +1877,8 @@ passed. The pinned container build and runtime passed as
 [Machine-readable theme summary](../artifacts/native-acceptance/theme-restart-final-package-20260726/acceptance-summary.json)
 
 ## Tab close visibility and shared confirmation: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the close-button option is now in Settings > Appearance. The evidence below is historical and was not re-run.
 
 The exact 71,858,675-byte portable executable from
 `0.1.0-tab-close-final`
@@ -2011,6 +2057,8 @@ manifest entries passed. The pinned container build/runtime passed as
 
 ## Hotkey configuration and selected-terminal focus: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the Hotkeys window was removed; hotkeys are edited in Settings > Hotkeys. The evidence below is historical and was not re-run.
+
 The exact 71,860,886-byte portable executable from
 `0.1.0-hotkey-focus-final`
 (`5805900BB0566CD05A6A9A9535B91B111CFCC5597262F2A5C0375AB584EB3782`,
@@ -2055,6 +2103,8 @@ generated no input.
 [Machine-readable hotkey/focus summary](../artifacts/native-acceptance/hotkey-focus-final-package-20260726/acceptance-summary.json)
 
 ## Native terminal font/colour settings and saved-session restart: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the header Terminal settings button was removed; the action is in the tab actions menu and Session menu. The evidence below is historical and was not re-run.
 
 The exact 71,862,106-byte portable executable from
 `0.1.0-terminal-settings-final`
@@ -2105,6 +2155,8 @@ build/runtime passed as `nmtputty:terminal-settings-final`, image ID
 
 ## Ephemeral Quick Connect lifecycle and empty restart: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the toolbar protocol, host, port and username fields moved into the Quick connect flyout. The evidence below is historical and was not re-run.
+
 The exact 71,864,330-byte portable executable from
 `0.1.0-quick-connect-final`
 (`6697C406D6CBDE96438ABB0BE07354CC316E258FF94B0C06979A26B2F415D8B7`,
@@ -2154,6 +2206,8 @@ passed. The pinned container build/runtime passed as
 [Machine-readable Quick Connect summary](../artifacts/native-acceptance/quick-connect-final-package-v2-20260726/acceptance-summary.json)
 
 ## Independent tab rename and restart persistence: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the header Rename button was removed; Rename is in the per-tab actions menu and Session menu. The evidence below is historical and was not re-run.
 
 The exact 71,864,786-byte portable executable from
 `0.1.0-tab-rename-final`
@@ -2249,6 +2303,8 @@ passed as `nmtputty:session-restore-final`, image ID
 
 ## Selected, broadcast, and complete direct-key delivery: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the header special-key selector and the `Send to all` checkbox were replaced by the Send bar Keys keypad and target picker. The evidence below is historical and was not re-run.
+
 The exact 71,865,967-byte portable executable from
 `0.1.0-automation-delivery-final`
 (`B7363A1AD40839ECFB0BF92B17BBE2C4803F8DA1A743538B65A980C73E9445D7`,
@@ -2304,6 +2360,8 @@ The pinned Docker build/runtime passed as
 [Machine-readable combined automation summary](../artifacts/native-acceptance/automation-delivery-combined-final-20260726/acceptance-summary.json)
 
 ## Ownership-aware detach, close, and quit: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the header Detach button was removed; Detach is in the tab actions menu and Session menu. The evidence below is historical and was not re-run.
 
 The exact 71,866,561-byte portable executable from
 `0.1.0-ownership-quit-final`
@@ -2522,6 +2580,8 @@ passed. The container image is `nmtputty:branding-final`,
 
 ## Accessible saved-profile create, edit, and delete: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: Server properties is now sectioned and protocol-driven; folder rename is the Folder properties dialog. The evidence below is historical and was not re-run.
+
 The exact 72,077,285-byte portable executable from
 `0.1.0-profile-crud-final`
 (`4C7265673989FC6192CFE6A9D98A01DED58670CEAFF20882D43197B1370E7B7F`,
@@ -2576,6 +2636,8 @@ The container image is `nmtputty:profile-crud-final`,
 
 ## Bounded command palette and shared action routing: 2026-07-26
 
+> **UI changed in design pass; re-verification pending**: the status-bar Appearance button was removed and `Open appearance settings` opens Settings > Appearance rather than a separate dialog. The evidence below is historical and was not re-run.
+
 `ShellCommandDescriptor` now supplies normalized stable IDs, display metadata,
 availability, persistence, and confirmation flags. `CommandPaletteSearch`
 rejects duplicate IDs, caps the catalog at 256 commands, queries at 128
@@ -2621,6 +2683,8 @@ the unsigned 73,971,379-byte Setup has SHA-256
 [Machine-readable G16 summary](../artifacts/native-acceptance/command-palette-final-v3-package-20260726/acceptance-summary.json)
 
 ## Ordered user-defined toolbar actions: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the Toolbar editor is now Settings > Toolbar (`ToolbarActionsWindow` was removed) and the Appearance toolbar action opens Settings. The evidence below is historical and was not re-run.
 
 `ToolbarCommandPreferences` now normalizes a maximum of eight unique stable
 IDs. Missing legacy data receives the six-action default, an explicit empty
@@ -2888,6 +2952,8 @@ desktop control was used.
 [Exact script-file package manifest](../artifacts/packages/0.1.0-script-files-final/SHA256SUMS.txt)
 
 ## Exact-current-package G20/G21 desktop repetition: 2026-07-26
+
+> **UI changed in design pass; re-verification pending**: the 26-key header matrix was replaced by the Send bar Keys keypad. The evidence below is historical and was not re-run.
 
 The exact `0.1.0-script-files-final` portable executable used for this
 repetition was 72,109,045 bytes with SHA-256

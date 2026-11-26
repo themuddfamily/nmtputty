@@ -209,11 +209,18 @@ the existing tab-selection path so terminal visibility, status, persistence,
 and active-session identity remain single-sourced. While its popup is open,
 terminal focus is deferred until the popup closes so keyboard navigation is
 not interrupted. `ShowSessionNavigator` is a normalized, workspace-persisted
-shell preference edited through the existing Appearance transaction.
-`ShellSettingsWindow` edits a normalized shell-preference copy plus the
-allow-listed theme identifier and returns both only after explicit Save. The
-main window applies the palette, menu check state, shell projection, and JSON
-save as one rollback-capable Appearance transaction. `SessionTitleWindow`
+shell preference edited through the unified Settings transaction.
+`SettingsWindow` is the single settings surface (categories General,
+Appearance, Sessions & reconnect, Hotkeys, Toolbar and Terminal). It edits a
+normalized shell-preference copy, the allow-listed theme identifier, the
+hotkey map, the toolbar action list and the terminal executable paths, and
+returns them only after one explicit Save. The Hotkeys and Toolbar categories
+host `HotkeysEditor` and `ToolbarActionsEditor` `UserControl`s; there are no
+separate hotkey, toolbar or appearance windows. Menu, status-bar, hotkey and
+command-palette entry points open the window on the matching category, or on
+the last category used when none is named. The main window applies the
+palette, menu check state, shell projection, and JSON save as one
+rollback-capable transaction that restores every category if the save fails. `SessionTitleWindow`
 delegates validation to `OpenSessionOperations`. Both dialogs are
 self-contained and remain inert until their existing commands invoke them.
 
@@ -237,7 +244,8 @@ the tree context menu, the command palette, and pointer drop all converge on
 parent and shell-preference object; a successful move expands the destination
 path, rebuilds the projection, and restores selection by stable item ID.
 
-Application-owned windows share the `AppWindowStyle` template in `App.xaml`.
+Application-owned windows share the `AppWindowStyle` template
+(`Themes/Controls/Window.xaml`, merged by `App.xaml` through `Themes/Theme.xaml`).
 It replaces the operating-system caption with resource-driven WPF chrome while
 retaining `WindowChrome` resize hit testing, caption dragging, double-click
 maximize/restore, and edge snapping. `WindowCaptionButton` is the only caption
@@ -257,8 +265,8 @@ automation name/help text to title/status, and fixed-size dialogs suppress
 controls that their `ResizeMode` cannot support.
 
 Session-tab close buttons expose a stable automation ID and are removed from
-the visual and automation trees when the persisted Appearance preference is
-off. Their command and the tab strip's middle-button handler both call
+the visual and automation trees when the persisted Appearance preference
+(Settings > Appearance) is off. Their command and the tab strip's middle-button handler both call
 `CloseSessionAsync`, so confirmation, owned-process shutdown, stable-session
 removal, selection repair, persistence, and rollback cannot diverge between
 the two gestures.
@@ -286,11 +294,14 @@ path.
 
 Toolbar customization builds on the same boundary. Core owns
 `ShellCommandIds`, the six-action legacy default, and normalization of an
-ordered maximum-eight ID list. WPF's `ToolbarActionsWindow` edits only that
-list. `MainWindow` resolves each saved ID against the 35-command registration
+ordered maximum-eight ID list. WPF's `ToolbarActionsEditor` (the Settings > Toolbar
+category) edits only that list. `MainWindow` resolves each saved ID against the 35-command registration
 snapshot, renders unknown IDs as disabled placeholders, and re-resolves the
-command plus its current availability at click time. The fixed Quick connect
-compound control remains outside the user-defined action list.
+command plus its current availability at click time. The toolbar is a single row: the
+user-defined action strip, then a Quick connect button that opens a flyout
+(protocol, host, port, optional username) outside the user-defined action
+list. The Quick Send bar is a separate collapsible strip below the terminals,
+controlled by `ShellPreferences.ShowSendBar`.
 
 `ApplicationQuitPlanner` combines those preferences with immutable lifecycle
 snapshots. It produces ordered close/cancel/detach/leave decisions without
@@ -425,9 +436,12 @@ profile list and cannot use profile-based duplicate, reconnect, or automatic
 restore paths. If adoption fails before the HWND is hosted, the external
 process is left untouched.
 
-PuTTY's system menu is retrieved from the specific attached HWND. Menu and tab
-commands use the user's cursor, while the dedicated header control supplies a
-`NativeMenuAnchor` at its bottom-left screen coordinate. `TrackPopupMenuEx`
+PuTTY's system menu is retrieved from the specific attached HWND. Session-menu and
+tab-menu commands use the user's cursor, while the header's overflow menu
+supplies a `NativeMenuAnchor` at its bottom-left screen coordinate. The native
+PuTTY menu is the **PuTTY menu** item of the per-tab actions menu (right-click
+or Shift+F10 on a tab, or the header's "More tab actions" button), not a direct
+right-click action. `TrackPopupMenuEx`
 must be owned by the NMT application window: using the embedded cross-process
 PuTTY HWND as popup owner can make the call return without displaying a menu.
 The selected system command is still posted only to the original PuTTY HWND;
@@ -766,9 +780,14 @@ to safe defaults when loading hand-edited configuration.
 
 ## Theme tokens
 
-Themes resolve to eleven semantic brush tokens rather than colors embedded in
-individual controls. A custom palette is stored in `WorkspaceSettings`,
+Themes resolve to nineteen semantic brush tokens (eleven base colours plus eight
+semantic tokens added in schema 11) rather than colors embedded in individual
+controls. Default values and shared styles live in
+`src/NmTputty.App/Themes/` (see [Customization](CUSTOMIZATION.md#themes-and-appearance)). A custom palette is stored in `WorkspaceSettings`,
 validated as RGB/ARGB hex, normalized on load, and repaired token-by-token
 instead of discarding the whole palette when one value is malformed. The tokens
 cover window, surface, alternate surface, border, text, muted text, accent,
-accent hover, success, warning, and danger.
+accent hover, success, warning, and danger. The semantic tokens cover text on
+accent, terminal backdrop, selection, focus ring, hover, pressed, disabled text
+and the active-tab indicator. When Windows High Contrast is on, `ThemeService`
+maps every token to a `SystemColors` value instead.

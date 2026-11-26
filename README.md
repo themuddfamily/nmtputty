@@ -49,7 +49,8 @@ packages are self-contained; the framework-dependent package needs the
 - Copy and paste servers and folders
 
 **Automation and broadcast**
-- Send scripts or text to selected or all sessions
+- Send scripts or text to the selected session, all sessions or a chosen set,
+  with a visible broadcast banner and a Keys keypad in the Send bar
 - `_SLEEP:ms` and `_KEY:name` directives, plus special keys (Enter, F1-F12, ...)
 - Per-server startup scripts
 
@@ -59,7 +60,10 @@ packages are self-contained; the framework-dependent package needs the
 
 **Customisation**
 - System, Light, Dark and custom colour themes
-- Editable hotkeys and toolbar, and a searchable command palette (`Ctrl+Shift+P`)
+- One Settings window (Tools > Settings, `Ctrl+Shift+,`) for appearance, session
+  behaviour, hotkeys, toolbar and terminal paths; a searchable command palette
+  (`Ctrl+Shift+P`)
+- Follows Windows High Contrast; per-folder colour tags
 - Show or hide sidebar, toolbar, menu and Sessions navigator
 
 **Import and migration**

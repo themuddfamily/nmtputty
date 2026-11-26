@@ -21,11 +21,19 @@ The first runnable vertical slice is complete:
 - SSH, Telnet, Rlogin, Raw, and Serial profile models
 - folders, accessible server search with direct-result and ancestor-folder
   highlighting, persisted drag ordering with before/after/inside feedback plus
-  a keyboard-accessible path-aware Move dialog, recursive duplication, checked-server
+  a keyboard-accessible path-aware Move to folder dialog (tree context menu,
+  Server menu and command palette), recursive duplication, checked-server
   multi-connect, and recursive Connect on a selected folder
+- an informative server tree: protocol glyphs, a dot on servers with an open
+  tab, tooltips with host, saved session, user, port and protocol (never
+  credentials, scripts or arguments), and optional folder colour tags
+  (Folder properties dialog; stripe on tabs and the Sessions navigator,
+  swatch in the tree)
 - schema-validated server/folder copy and paste through a private clipboard
   format
-- quick connect and bounded connection-source refresh from the current user's
+- quick connect (a toolbar button opening a flyout with protocol, host, port
+  and optional username, or the "+" button after the last tab) and bounded
+  connection-source refresh from the current user's
   PuTTY and KiTTY registry sessions; stable source provenance prevents
   same-named records from different sources from colliding
 - real cross-process PuTTY and KiTTY window hosting in a resizable, chromeless
@@ -45,19 +53,31 @@ The first runnable vertical slice is complete:
   exposed to accessibility tools
 - optional bounded synchronization of tab names with validated PuTTY/KiTTY
   window titles
-- restored window/sidebar placement and user-editable foreground-scoped hotkeys;
-  compact always-visible actions open the editor and reliably return keyboard
-  focus across process/thread boundaries to the selected terminal
+- restored window/sidebar placement and user-editable foreground-scoped hotkeys
+  (Settings > Hotkeys); a compact always-visible status-bar action opens the
+  editor and reliably returns keyboard focus across process/thread boundaries to the selected terminal
 - a bounded, searchable 35-command palette available from Tools, the
   always-visible status bar, and configurable `Ctrl+Shift+P`; unavailable
   actions remain discoverable with an explanation, while Run delegates to the
   same existing shell action as menus and toolbar controls
+- one categorised Settings window (General, Appearance, Sessions & reconnect,
+  Hotkeys, Toolbar, Terminal) with one Save/Cancel, reached from Tools >
+  Settings, `Ctrl+Shift+,`, the status-bar hotkey and palette actions, or the
+  missing-terminal prompt; a failed save rolls every category back together
+- a single-row toolbar holding the configurable action strip and the Quick
+  connect flyout, plus a collapsible Quick Send bar (toggle from the status
+  bar, the command palette or Settings > Appearance)
 - planner-driven quit confirmation that cancels pending reconnects, ends owned
   terminals, and detaches externally owned PuTTY/KiTTY windows
 - close, reconnect, detach, duplicate/rename tab, unique names, and optional
   session restore that preserves stable tab identity, renamed titles, ordering,
-  active selection, and layout; the compact accessible rename action persists
-  immediately and rolls back its live title if the workspace save fails
+  active selection, and layout; the accessible rename action persists
+  immediately and rolls back its live title if the workspace save fails; these
+  tab actions live in a per-tab menu (right-click or Shift+F10 on a tab, or the
+  header's "More tab actions" button) and in the Session menu, which is grouped
+  into Navigate, Tab, Terminal, Input and Credentials sections
+- session tabs with a protocol glyph (tooltip and accessible name give protocol
+  and backend), a folder colour stripe and a "+" new-session button
 - an accessible open-session tab list whose visible order and active selection
   can be inspected independently of the native terminal panes
 - a themed, accessible Sessions navigator for direct switching when many tabs
@@ -71,18 +91,29 @@ The first runnable vertical slice is complete:
   transaction, while a scoped launch override suppresses PuTTY/KiTTY's
   duplicate native warning and restores the saved setting after startup
 - discovery and explicit attachment of standalone PuTTY/KiTTY windows as
-  temporary tabs through an always-visible accessible Attach action
-- PuTTY's own system menu from a dedicated session-header control, the
-  Session menu, or a tab right-click
-- a direct, accessible Change terminal settings action that resolves PuTTY or
+  temporary tabs through an accessible Attach action (a default toolbar
+  action, also Server > Attach terminal window…)
+- PuTTY's own system menu from the **PuTTY menu** item of the per-tab menu or
+  the Session menu
+- a direct, accessible Change terminal settings action (per-tab menu and
+  Session menu) that resolves PuTTY or
   KiTTY's enabled native command at runtime, without a hard-coded command ID
 - standalone PuTTY Configuration from Tools, with explicit invalid paths kept
   visible for repair instead of silently launching another installation
 - per-profile startup scripts and a generation-bound multi-session automation
   pipeline with bounded UTF-8 file load/save, cancellation, and per-target
   results
-- an always-visible accessible Send Script action plus a special-key selector
-  covering Enter, Escape, Tab, Backspace, navigation/editing keys, and F1–F12
+- an accessible Send Script action (default toolbar action, Tools > Send
+  script…) plus discoverable special keys: the Send bar hints at named keys,
+  suggests matching key names as a key-like token is typed, and offers a Keys
+  keypad grouped into Navigation, Editing, Function and Control keys; Session >
+  Send key covers the same keys. Enter, Escape, Tab, Backspace, navigation and
+  editing keys, and F1–F12 are supported
+- visible broadcast mode: the Quick Send target picker (Selected session, All
+  sessions or Choose…) replaces the old Send to all checkbox; while
+  broadcasting, a warning banner ("Broadcasting to N sessions"), a warning bar
+  on every targeted tab and a warning outline around every targeted pane make
+  the scope unmistakable
 - per-tab Send Script target choices that save immediately by stable session
   identity, survive a full application restart, and safely default to checked
   when an older workspace is upgraded
@@ -115,9 +146,19 @@ The first runnable vertical slice is complete:
 - a Server → Import / Export submenu that distinguishes PuTTY/KiTTY registry
   sessions, MTPuTTY XML migration, and NMT PuTTY server-tree files, beside
   Export server tree
-- System, Light, Dark, and validated user-defined color palettes, selectable
-  from the always-visible, accessible Appearance dialog and reflected by
-  exclusive checks in the View menu
+- System, Light, Dark, and validated user-defined color palettes, selected in
+  Settings > Appearance and reflected by exclusive checks in the View > Theme
+  submenu; custom palettes carry semantic tokens with contrast checks, and
+  Windows High Contrast maps every token to system colours (see
+  [Customization](CUSTOMIZATION.md#themes-and-appearance))
+- a design system under `src/NmTputty.App/Themes/` (typography scale, spacing
+  scale, icon button styles, no literal colours in views)
+- a protocol-driven Server properties editor split into Connection,
+  Authentication, Automation and Advanced sections (Serial and Raw no longer
+  pass `-l`)
+- a leaner, responsive Start page: primary actions first (Add a server, Quick
+  connect, Return to terminals), recent connections, and a footer of help
+  links
 - explicit retain/forget choices for stored credentials when deleting profiles
 
 The executable baseline has been exercised with live local Raw sessions: NMT
@@ -144,6 +185,11 @@ selected/broadcast terminal automation, explicit external detach/reattach,
 owned/external tab-close decisions, mixed-ownership quit
 cancellation/confirmation, bounded reconnect exhaustion, accessible manual
 recovery, and restart.
+
+> Note: the G16 and G17 evidence below, and other runs that drove the removed
+> Appearance dialog, header buttons or toolbar fields, predate the UI design
+> pass. **UI changed in design pass; re-verification pending**; the text is historical. See
+> [NATIVE_ACCEPTANCE.md](NATIVE_ACCEPTANCE.md#design-pass-status).
 
 The exact `0.1.0-command-palette-final` package separately passes G16 on an
 isolated Windows desktop. With the menu, toolbar, sidebar, Sessions navigator,

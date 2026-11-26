@@ -266,30 +266,194 @@ strand or reinterpret an existing provider's protected entries.
 ## Themes and appearance
 
 Themes are resource dictionaries selected through a normalized preference.
-Views consume semantic resources rather than literal colors:
+Views consume semantic resources rather than literal colors. Theme selection
+lives in one place, Settings > Appearance (System, Light, Dark and Custom as a
+themed single-selection list, plus **Customize…** for the palette editor).
+Tools > Settings, `Ctrl+Shift+,`, the command palette (`tools.appearance`)
+and the View > Theme submenu all reach the same normalized value. Saving
+applies the selection and the shell visibility preferences in one persistence
+transaction; a failed save restores the prior palette, shell projection and
+every other Settings category.
+
+### Resource dictionary layout
+
+`App.xaml` merges one aggregate, `src/NmTputty.App/Themes/Theme.xaml`, which in
+turn merges (in this order):
+
+| File | Contents |
+| --- | --- |
+| `Themes/Brushes.xaml` | Design-time default brushes (light values), semantic tokens and folder colour tags. |
+| `Themes/Typography.xaml` | Font-size scale, icon font, implicit `TextBlock` style and named text styles. |
+| `Themes/Spacing.xaml` | Spacing scale, inset and gap thickness helpers, icon button sizes. |
+| `Themes/Controls/Window.xaml` | `AppWindowStyle` and `WindowCaptionButtonStyle` (custom chrome). |
+| `Themes/Controls/Buttons.xaml` | Implicit `Button` style, `AccentButtonStyle`, `IconButtonStyle`, `IconButtonSmallStyle`. |
+| `Themes/Controls/Inputs.xaml` | `TextBox`, `PasswordBox`, `ComboBox`, `CheckBox`, `Label`, `GroupBox` templates. |
+| `Themes/Controls/ScrollBars.xaml` | `ScrollBar` templates. |
+| `Themes/Controls/Lists.xaml` | `TreeView`, `ListBox` and `ListBoxItem` templates. |
+| `Themes/Controls/DataGrid.xaml` | `DataGrid`, headers and cells. |
+| `Themes/Controls/Menus.xaml` | `Menu`, `MenuItem`, `ContextMenu` and `MenuSeparatorStyle`. |
+| `Themes/Session.xaml` | Session-specific styles: `TabStatusDotStyle`, `FolderTagSwatchStyle`. |
+
+Brushes are always referenced with `DynamicResource`; `StaticResource` is used
+only within a single dictionary (typography and spacing values). The brush
+values in `Brushes.xaml` are design-time defaults. At runtime `ThemeService`
+writes frozen brushes under the same keys into `Application.Resources`, which
+takes precedence over the merged dictionaries. A new control style belongs in
+the matching `Themes/Controls/` file, not in `App.xaml` or a view.
+
+### Brush tokens
+
+The brush keys below are the complete theme-owned set (`ThemeService.BrushKeys`).
+A custom theme provides every one of them. Palette property names (in the
+workspace JSON, camel-case) are shown in parentheses.
 
 ```text
-WindowBrush
-SurfaceBrush
-SurfaceAltBrush
-BorderBrush
-TextBrush
-MutedTextBrush
-AccentBrush
-AccentHoverBrush
-SuccessBrush
-WarningBrush
-DangerBrush
+Base colours
+WindowBrush              (window)
+SurfaceBrush             (surface)
+SurfaceAltBrush          (surfaceAlternate)
+BorderBrush              (border)
+TextBrush                (text)
+MutedTextBrush           (mutedText)
+AccentBrush              (accent)
+AccentHoverBrush         (accentHover)
+SuccessBrush             (success)
+WarningBrush             (warning)
+DangerBrush              (danger)
+
+Semantic tokens (workspace schema 11)
+OnAccentBrush            (onAccent)            text and glyphs drawn on Accent
+TerminalBackdropBrush    (terminalBackdrop)    backdrop behind embedded terminals
+SelectionBrush           (selection)           selected rows and items, under Text
+FocusRingBrush           (focusRing)           keyboard focus indicator
+HoverSurfaceBrush        (hoverSurface)        interactive surface under the pointer
+PressedSurfaceBrush      (pressedSurface)      interactive surface while pressed
+DisabledTextBrush        (disabledText)        disabled foreground
+TabActiveIndicatorBrush  (tabActiveIndicator)  stripe on the active session tab
 ```
 
-A custom theme must provide the complete semantic resource set. Theme loading
-is allow-listed from application resources; arbitrary XAML files are not
-loaded from the workspace because XAML is executable object-graph input.
-The always-visible status-bar Appearance action exposes System, Light, Dark,
-and Custom as a themed single-selection list. Saving applies that selection
-and the shell visibility preferences in one persistence transaction; a failed
-save restores the prior palette and shell projection. The View menu mirrors
-the same normalized value with one exclusive check.
+Control state must use these tokens: hover and pressed use `HoverSurfaceBrush`
+and `PressedSurfaceBrush`, keyboard focus uses `FocusRingBrush`, disabled
+content uses `DisabledTextBrush`, and text on accent fills (the accent button,
+checked boxes) uses `OnAccentBrush`. Session state dots use `TabStatusDotStyle`
+with `AccentBrush`, `SuccessBrush`, `WarningBrush` and `DangerBrush`; the
+broadcast banner, targeted-tab bars and pane outlines use `WarningBrush`.
+
+### Palette tokens, derivation and contrast
+
+- **Derivation.** A palette saved before schema 11 has the eight semantic
+  tokens derived from its base colours on load
+  (`ThemePaletteValidator.DeriveSemanticTokens`): `onAccent` is the more
+  legible of white or near-black on `accent`; `terminalBackdrop` is the fixed
+  `#101318`; `selection` blends accent into surface (30 %); `focusRing` is the
+  accent when it has at least 3:1 contrast against the window colour, otherwise
+  the accent hover colour; `hoverSurface` is the alternate surface;
+  `pressedSurface` blends border and alternate surface; `disabledText` blends
+  muted text toward the window colour; `tabActiveIndicator` is the accent.
+  An individually invalid token in a newer palette is repaired the same way,
+  from that palette's own base colours, so a light custom palette never gains
+  dark-theme tokens. Invalid base colours fall back to the dark defaults.
+- **Contrast checks.** The theme editor reports (does not block) pairs below
+  WCAG AA for normal text (4.5:1): `Text` on `Window` and `OnAccent` on
+  `Accent` (`ThemePaletteValidator.CheckContrast`).
+- **Render-time repair.** Saved palettes are never rewritten for contrast.
+  `ThemePaletteValidator.EnsureReadable` returns a copy for rendering in which
+  a `Text` or `OnAccent` colour below 4.5:1 is replaced by the more legible of
+  white or near-black.
+- **Built-in themes.** `ThemeService.LightPalette` and `DarkPalette` supply
+  every token; `ThemePalette` property defaults are the dark theme.
+
+### High Contrast
+
+When `SystemParameters.HighContrast` is on, `ThemeService` ignores the requested
+theme (including Custom) and maps every brush to a `SystemColors` value; the
+requested theme is restored automatically when High Contrast is turned off.
+`ThemeService` also listens to `SystemParameters.StaticPropertyChanged` and
+`SystemEvents.UserPreferenceChanged`, so contrast, colour-scheme and System
+light/dark changes apply at runtime; `App.OnExit` calls
+`StopWatchingSystemTheme`.
+
+| Token | System colour |
+| --- | --- |
+| Window, Surface, TerminalBackdrop, Selection | Window |
+| SurfaceAlt, HoverSurface, PressedSurface | Control |
+| Border, Text, MutedText, Danger | WindowText |
+| Accent, Success, FocusRing, TabActiveIndicator | Highlight |
+| AccentHover, Warning | HotTrack |
+| OnAccent | HighlightText |
+| DisabledText | GrayText |
+
+Selection stays on the window colour because list text keeps `WindowText`;
+selected list, combo and grid items instead carry an accent outline so
+selection remains visible.
+
+### Folder colour tags
+
+Folders carry an optional colour tag (workspace schema 12): None, Red, Orange,
+Yellow, Green, Blue or Purple, edited in the Folder properties dialog.
+Each tag maps to a fixed mid-tone brush token chosen to read on light and dark
+surfaces. These tokens are not part of the custom palette and are not changed
+by the theme editor:
+
+```text
+FolderTagRedBrush      #D13438
+FolderTagOrangeBrush   #CA5010
+FolderTagYellowBrush   #C19C00
+FolderTagGreenBrush    #498205
+FolderTagBlueBrush     #0078D4
+FolderTagPurpleBrush   #8764B8
+```
+
+Views never reference these brushes directly. They bind a `ColorTag`
+(`FolderColorTag`) to `FolderTagSwatchStyle`, a `Border` style that is
+collapsed for untagged items and otherwise takes the matching brush. It draws
+the stripe on session tabs and in the Sessions navigator and the swatch in the
+server tree. Servers and subfolders inherit the nearest tagged ancestor.
+
+### Typography
+
+`Themes/Typography.xaml` defines a scale anchored on the 13px Segoe UI body
+size set by `AppWindowStyle`. Use the named `TextBlock` styles instead of raw
+`FontSize` values.
+
+| Style | Size | Weight | Use |
+| --- | --- | --- | --- |
+| `TextCaption` | 11 | Normal | Secondary metadata: tab subtitles, shortcuts, row details |
+| `TextBody` | 13 | Normal | Body text |
+| `TextBodyStrong` | 13 | SemiBold | Emphasised body text |
+| `TextSubtitle` | 16 | SemiBold | Section headings and dialog prompts |
+| `TextTitle` | 20 | SemiBold | Dialog and pane titles |
+| `TextDisplay` | 28 | SemiBold | Hero text on empty and start pages |
+
+The size values are also resources: `FontSizeCaption`, `FontSizeBody`,
+`FontSizeSubtitle`, `FontSizeTitle`, `FontSizeDisplay` and `FontSizeIcon` (14).
+The implicit `TextBlock` style sets only `Foreground` to `TextBrush`.
+`IconGlyph` renders Segoe Fluent Icons with a Segoe MDL2 Assets fallback
+(`IconFontFamily`), centred; it deliberately does not inherit the implicit
+style so the glyph follows its parent's foreground (for example an icon
+button's hover, pressed or disabled colour). Glyphs are decorative: the owning
+control carries the accessible name.
+
+### Spacing and button styles
+
+`Themes/Spacing.xaml` defines a 4px scale; prefer it over ad-hoc margins.
+
+| Resource | Value |
+| --- | --- |
+| `Space1`, `Space2`, `Space3`, `Space4`, `Space6` (double) | 4, 8, 12, 16, 24 |
+| `Inset1`, `Inset2`, `Inset3`, `Inset4`, `Inset6` (Thickness) | uniform 4, 8, 12, 16, 24 |
+| `GapRight1`, `GapRight2`, `GapLeft2`, `GapTop2`, `GapBottom2` | one-sided 4 or 8 gaps between siblings |
+| `IconButtonSize`, `IconButtonSmallSize` | 28, 22 |
+
+Button styles (`Themes/Controls/Buttons.xaml`): the implicit `Button` style is
+the standard bordered button (hover, pressed, focus-ring and disabled states
+from the tokens above); `AccentButtonStyle` is the primary call to action
+(accent fill, `OnAccentBrush` text; one per dialog or toolbar);
+`IconButtonStyle` is a square borderless button for a glyph with
+`HoverSurface`/`PressedSurface` states, `DisabledText` foreground and a
+two-pixel `FocusRing` shown only for keyboard focus; `IconButtonSmallStyle` is
+its 22px variant for dense rows. Icon buttons must set an
+`AutomationProperties.Name`.
 
 Every application-owned `Window` explicitly uses `AppWindowStyle`. The style
 owns the custom caption, caption-button states, content presenter, and
@@ -305,14 +469,16 @@ standard, dialog, raised, client, and static painted edge styles. Resizing
 belongs to the shared `WindowChrome` hit area and Windows sizing loop, not to a
 system-painted frame.
 
-Application-owned controls and popups must use the semantic brushes above.
-Do not introduce `SystemColors`, literal light/dark surfaces, or stock control
-templates that ignore dynamic resources. Confirmation, warning, error, and
+Application-owned controls and popups must use the semantic brushes above and
+contain no literal colours. `SystemColors` appears only in `ThemeService`'s
+High Contrast mapping; do not introduce it in views, literal light/dark
+surfaces, or stock control templates that ignore dynamic resources. Confirmation, warning, error, and
 recovery prompts use `AppMessageBox`; native `MessageBox.Show` is a theme and
 chrome regression. Native open/save pickers are the exception because they are
 owned and themed by Windows.
 
-When adding a semantic colour, update the default resources, `ThemeService`,
+When adding a semantic colour, update `Themes/Brushes.xaml`, the built-in
+palettes and High Contrast mapping in `ThemeService`,
 `ThemePalette`, its validator/normalizer, the custom-theme editor, persistence
 coverage, and both light/dark visual checks together. Control-state colour
 must remain semantic: selection, focus, hover, disabled, danger, and warning
@@ -396,8 +562,8 @@ empty. Invalid IDs are dropped, while syntactically valid IDs not present in
 the current catalog are preserved so an optional future command can return
 without losing the user's choice.
 
-`ToolbarActionsWindow` edits that bounded sequence and makes unknown entries
-visible and removable. `MainWindow` projects the saved IDs into themed buttons,
+`ToolbarActionsEditor` (hosted in Settings > Toolbar) edits that bounded
+sequence and makes unknown entries visible and removable. `MainWindow` projects the saved IDs into themed buttons,
 retains the default buttons' established Automation IDs, and renders an unknown
 ID as a disabled placeholder. Each click resolves a fresh registration and
 rechecks availability before delegating to the shared operation; the toolbar

@@ -7,8 +7,8 @@ interchange, portable vaults and capacity changes are outside this request.
 2. Named Ctrl macros: Ctrl+A–Z plus Space, [, backslash, ], ^ and _.
    Compiler, exact WM_IME_CHAR adapter oracles and real PuTTY byte transcripts
    cover all 32 control bytes. Quick Send and the command reference list them.
-3. Editable Quick Send and Send to all: selected/all text, named keys, script
-   directives and cancellation. Isolated PuTTY transcripts prove delivery.
+3. Editable Quick Send with a target picker (selected, all or chosen sessions):
+   text, named keys, script directives and cancellation. Isolated PuTTY transcripts prove delivery.
 4. Script-target All / None / Invert: atomic single-save mutation, rollback and
    native button checks with disk reloads after each selection change.
 5. Independent startup-script delay: finite 0–300 seconds, migrated/copied/

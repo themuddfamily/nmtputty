@@ -79,8 +79,10 @@ including models, menus, handlers, launch, persistence and automation paths.
 3. Editable Quick Send toolbar with Send to all — partial
 
    MTPuTTY has an editable quick-send field, Send button, and Send to all
-   checkbox in its main toolbar. NMT's direct key selector sends a named key
-   only to the selected session. Broadcast text/keys require Send Script.
+   checkbox in its main toolbar. NMT's Send bar (below the terminals, toggled
+   from the status bar) offers a Quick Send target picker (selected session,
+   all sessions or chosen sessions) and a Keys keypad, so broadcast text and
+   keys no longer require Send Script. This entry predates the UI design pass.
    Reference: UI mtputty-open.png; form TFRMMAIN/cbQuickSend,
               btnQuickSend, cbxQuickSendAll.
    NMT: App/MainWindow.xaml.cs:2375–2416.

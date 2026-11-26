@@ -7,6 +7,19 @@ when the evidence named below is captured against a packaged Release build.
 The feature inventory and upstream sources live in [PARITY.md](PARITY.md).
 Security invariants live in [SECURITY.md](SECURITY.md).
 
+## UI design pass
+
+The interface changed after much of the recorded evidence was captured:
+a single Settings window replaced the Appearance, Hotkeys and Toolbar dialogs,
+header buttons moved into a per-tab menu, special keys and broadcast moved to
+the Send bar, Import/Export moved under the Server menu, and the toolbar became
+one row with a Quick connect flyout. The acceptance criteria below describe
+behavior and remain unchanged. Evidence that drove a removed or moved control
+is marked **UI changed in design pass; re-verification pending** in
+[PARITY.md](PARITY.md), [PRODUCT.md](PRODUCT.md) and
+[NATIVE_ACCEPTANCE.md](NATIVE_ACCEPTANCE.md#design-pass-status), and must be
+recaptured against the new UI before release.
+
 ## Evidence states
 
 Each check has exactly one state:
