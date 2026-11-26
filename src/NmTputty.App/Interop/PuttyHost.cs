@@ -42,6 +42,7 @@ public sealed class PuttyHost :
     private const uint TpmReturnCommand = 0x0100;
     private const int SwHide = 0;
     private const int SwShow = 5;
+    private const int SwShowNa = 8;
     private const string HostWindowClassName =
         "NmtPutty.TerminalHost.Dark";
     private const uint HostWindowBackgroundColor = 0x00181310;
@@ -472,7 +473,7 @@ public sealed class PuttyHost :
     {
         if (TryValidateHostedWindow())
         {
-            ShowWindow(_puttyHandle, visible ? SwShow : SwHide);
+            ShowWindow(_puttyHandle, visible ? SwShowNa : SwHide);
             if (visible)
             {
                 ResizeChild();
@@ -525,6 +526,9 @@ public sealed class PuttyHost :
     }
 
     public void ShowSystemMenu(NativeMenuAnchor? anchor = null)
+        => ShowIntegratedMenu([], anchor);
+
+    public void ShowIntegratedMenu(IReadOnlyList<TerminalMenuCommand> commands, NativeMenuAnchor? anchor = null)
     {
         EnsureAttached();
         var menu = GetSystemMenu(_puttyHandle, false);
@@ -559,23 +563,63 @@ public sealed class PuttyHost :
             menuOwner = _puttyHandle;
         }
 
-        var command = TrackPopupMenuEx(
+        var originalCount = GetMenuItemCount(menu);
+        if (originalCount < 0 || commands.Count > 32)
+            throw new InvalidOperationException("The terminal context menu could not be prepared.");
+        var wrappers = new Dictionary<uint, TerminalMenuCommand>();
+        var selectedCommand = 0u;
+        try
+        {
+            if (commands.Count > 0 && !AppendMenu(menu, 0x800, UIntPtr.Zero, null))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            for (var index = 0; index < commands.Count; index++)
+            {
+                var item = commands[index];
+                var id = 0x70000000u + (uint)index;
+                if (!AppendMenu(menu, item.IsEnabled ? 0u : 1u, new UIntPtr(id), item.Label))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                wrappers[id] = item;
+                if (item.NativeLabel is not null && NativeSystemMenuCommandResolver.TryFindUniqueEnabledCommand(menu, item.NativeLabel, out var nativeId))
+                    wrappers[nativeId] = item;
+            }
+            selectedCommand = TrackPopupMenuEx(
             menu,
             TpmRightButton | TpmReturnCommand,
             cursor.X,
             cursor.Y,
             menuOwner,
             IntPtr.Zero);
-        if (command != 0)
+        }
+        finally
+        {
+            for (var index = GetMenuItemCount(menu) - 1; index >= originalCount; index--)
+                _ = RemoveMenu(menu, (uint)index, 0x400);
+        }
+        if (wrappers.TryGetValue(selectedCommand, out var selected))
+        {
+            if (selected.IsEnabled) selected.Execute();
+        }
+        else if (selectedCommand != 0)
         {
             EnsureAttached();
             PostMessage(
                 _puttyHandle,
                 WmSystemCommand,
-                new IntPtr(command),
+                new IntPtr(selectedCommand),
                 IntPtr.Zero);
         }
     }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetMenuItemCount(IntPtr menu);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AppendMenu(IntPtr menu, uint flags, UIntPtr id, string? label);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RemoveMenu(IntPtr menu, uint item, uint flags);
 
     public void OpenSettings()
     {
@@ -1062,7 +1106,7 @@ public sealed class PuttyHost :
         MeasureNonClientArea();
         ResizeChild();
         // PuTTY reapplies part of its non-client style after reparenting. Once
-        // that update settles, reapply the child style, force Windows to
+        // that update settles, reapply the embedded style, force Windows to
         // recalculate the frame, and crop the caption inside our host. Every
         // later resize also repaints the child so newly exposed pixels never
         // show the native host's class background.
@@ -1084,7 +1128,7 @@ public sealed class PuttyHost :
         ResizeChild();
         if (_ownsProcess)
         {
-            _ = ShowWindow(_puttyHandle, SwShow);
+            _ = ShowWindow(_puttyHandle, SwShowNa);
         }
 
         ReleaseInputQueueAttachment();
@@ -1956,11 +2000,20 @@ public sealed class PuttyHost :
 
     private void ApplyEmbeddedWindowStyle(bool visible)
     {
+        // PuTTY checks its own HWND against GetForegroundWindow when idle.
+        // Reparent it for clipping and positioning, and leave it eligible
+        // for activation by keeping WS_CHILD clear.
+        var useChildStyle = !string.Equals(
+            _hostedWindowClassName, "PuTTY", StringComparison.OrdinalIgnoreCase);
         var embeddedStyle =
             (_originalStyle.ToInt64() &
-             ~(WsOverlappedWindow | WsPopup)) |
-            WsChild |
+             ~(WsOverlappedWindow | WsPopup | WsChild | WsVisible)) |
             WsClipSiblings;
+        if (useChildStyle)
+        {
+            embeddedStyle |= WsChild;
+        }
+
         if (visible)
         {
             embeddedStyle |= WsVisible;

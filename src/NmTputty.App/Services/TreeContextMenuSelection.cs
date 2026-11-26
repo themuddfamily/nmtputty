@@ -19,11 +19,7 @@ internal static class TreeContextMenuSelection
         TreeView tree,
         object? originalSource)
     {
-        ArgumentNullException.ThrowIfNull(tree);
-
-        if (originalSource is not DependencyObject source ||
-            ItemsControl.ContainerFromElement(tree, source) is not
-                TreeViewItem item)
+        if (FindItem(tree, originalSource) is not { } item)
         {
             return false;
         }
@@ -31,5 +27,15 @@ internal static class TreeContextMenuSelection
         item.IsSelected = true;
         _ = item.Focus();
         return true;
+    }
+
+    internal static TreeViewItem? FindItem(TreeView tree, object? originalSource)
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        return originalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(null, source) is TreeViewItem item &&
+            tree.IsAncestorOf(item)
+                ? item
+                : null;
     }
 }

@@ -17,6 +17,7 @@ public sealed partial class HotkeyParser
             ["Prior"] = "PageUp",
             ["Next"] = "PageDown",
             ["Spacebar"] = "Space",
+            ["WinMenu"] = "Apps",
             ["`"] = "OemTilde",
             ["~"] = "OemTilde",
             ["-"] = "OemMinus",
@@ -28,7 +29,7 @@ public sealed partial class HotkeyParser
         {
             "Tab", "Enter", "Escape", "Space", "Backspace", "Delete", "Insert",
             "Home", "End", "PageUp", "PageDown", "Up", "Down", "Left", "Right",
-            "OemTilde", "OemMinus", "OemPlus", "Pause", "PrintScreen"
+            "OemTilde", "OemMinus", "OemPlus", "Pause", "PrintScreen", "Apps"
         },
         StringComparer.OrdinalIgnoreCase);
 

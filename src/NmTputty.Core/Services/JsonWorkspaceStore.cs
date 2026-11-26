@@ -47,12 +47,13 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
     public async Task<WorkspaceDocument> LoadAsync(CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(FilePath))
-        {
-            return new WorkspaceDocument();
-        }
-
-        var sourceStream = File.OpenRead(FilePath);
+        // Readers keep a consistent file handle while an atomic save replaces
+        // the directory entry. Denying delete sharing makes a concurrent reader
+        // spuriously fail the writer on Windows.
+        FileStream sourceStream;
+        try { sourceStream = await OpenSnapshotAsync(cancellationToken).ConfigureAwait(false); }
+        catch (FileNotFoundException) { return new WorkspaceDocument(); }
+        catch (DirectoryNotFoundException) { return new WorkspaceDocument(); }
         if (sourceStream.Length > MaximumEncodedBytes)
         {
             sourceStream.Dispose();
@@ -91,6 +92,20 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         }
 
         return new JsonWorkspaceStore(BackupFilePath).LoadAsync(cancellationToken);
+    }
+
+    private async Task<FileStream> OpenSnapshotAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try { return new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); }
+            catch (IOException exception) when (attempt < 5 && (exception.HResult & 0xFFFF) is 2 or 32 or 33)
+            {
+                // ReplaceFile briefly owns its replacement handle exclusively.
+                await Task.Delay(TimeSpan.FromMilliseconds(10 << attempt), cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     public string QuarantineCorruptFile()
@@ -154,7 +169,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
                 {
                     await JsonSerializer.SerializeAsync(
                             stream,
-                            document,
+                            WorkspaceLayoutPersistence.SnapshotForSave(document),
                             JsonOptions,
                             cancellationToken)
                         .ConfigureAwait(false);
@@ -191,15 +206,12 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
                     }
 
                     cancellationToken.ThrowIfCancellationRequested();
-                    File.Move(
-                        backupTemporaryPath,
-                        BackupFilePath,
-                        overwrite: true);
+                    ReplaceOrCreate(backupTemporaryPath, BackupFilePath);
                     backupTemporaryPath = null;
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporaryPath, FilePath, true);
+                ReplaceOrCreate(temporaryPath, FilePath);
                 committed = true;
             }
             finally
@@ -300,6 +312,14 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         }
     }
 
+    private static void ReplaceOrCreate(string temporaryPath, string destination)
+    {
+        // ReplaceFile (used by File.Replace on Windows) honors readers that
+        // share deletion, unlike MoveFileEx's replacement of an open target.
+        if (File.Exists(destination)) File.Replace(temporaryPath, destination, null);
+        else File.Move(temporaryPath, destination);
+    }
+
     private static WorkspaceDocument ValidateLoadedDocument(
         WorkspaceDocument? document,
         string filePath)
@@ -344,6 +364,15 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             document.OpenSessions,
             MaximumOpenSessions,
             "open sessions");
+        EnsureCollectionCount(document.RecentConnections, RecentConnectionHistory.MaximumEntries, "recent connections");
+        foreach (var recent in document.RecentConnections ?? [])
+        {
+            if (recent is null) throw new InvalidDataException("The workspace contains a null recent connection.");
+            EnsureSingleLine(recent.Name, MaximumNameCharacters, "recent connection name");
+            EnsureSingleLine(recent.Host, MaximumConnectionFieldCharacters, "recent host");
+            EnsureSingleLine(recent.PuttySessionName, MaximumConnectionFieldCharacters, "recent saved session");
+            EnsureSingleLine(recent.TerminalBackendId, TerminalBackendDescriptor.MaximumIdentifierInputLength, "recent backend");
+        }
 
         if (document.Folders is not null)
         {
@@ -694,6 +723,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
         document.PendingCredentialDeletionProfileIds ??= [];
         document.OpenProfileIds ??= [];
         document.OpenSessions ??= [];
+        document.RecentConnections = RecentConnectionHistory.Normalize(document.RecentConnections);
         var shellPreferences =
             ShellPreferencesNormalizer.Normalize(document.ShellPreferences);
 
@@ -739,6 +769,8 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             0.25,
             60,
             2);
+        document.Settings.GlobalReconnectIntervalSeconds = ClampFinite(
+            document.Settings.GlobalReconnectIntervalSeconds, 0.25, 3600, 30);
         if (sourceSchemaVersion <= 2)
         {
             shellPreferences = ShellPreferencesNormalizer.Normalize(
@@ -851,6 +883,9 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
             profile.AutoLoginDelaySeconds =
                 ConnectionProfile.NormalizeAutoLoginDelaySeconds(
                     profile.AutoLoginDelaySeconds);
+            profile.StartupScriptDelaySeconds =
+                ConnectionProfile.NormalizeStartupScriptDelaySeconds(
+                    profile.StartupScriptDelaySeconds);
             if (!Enum.IsDefined(profile.Protocol))
             {
                 profile.Protocol = ConnectionProtocol.Ssh;
@@ -1051,8 +1086,7 @@ public sealed class JsonWorkspaceStore : IWorkspaceStore
 
             if (!parser.TryParse(value, out var gesture, out _) || !used.Add(gesture))
             {
-                var fallback = parser.Parse(defaults[action]);
-                if (!used.Add(fallback))
+                if (!parser.TryParse(defaults[action], out var fallback, out _) || !used.Add(fallback))
                 {
                     normalized[action] = string.Empty;
                     continue;

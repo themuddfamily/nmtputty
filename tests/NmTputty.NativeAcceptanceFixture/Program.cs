@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Diagnostics;
 
 const int maximumTranscriptBytes = 1024 * 1024;
 const int defaultAcceptTimeoutSeconds = 120;
@@ -194,6 +195,8 @@ static async Task HandleClientAsync(
 {
     using (client)
     {
+        var connectedAt = Stopwatch.GetTimestamp();
+        var recordedFirstInput = false;
         await using var stream = client.GetStream();
         await using var connectionTranscript = new FileStream(
             connectionTranscriptPath,
@@ -236,6 +239,12 @@ static async Task HandleClientAsync(
                 break;
             }
 
+            if (!recordedFirstInput)
+            {
+                recordedFirstInput = true;
+                await File.WriteAllTextAsync(connectionTranscriptPath + ".first-input-delay-ms",
+                    Stopwatch.GetElapsedTime(connectedAt).TotalMilliseconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            }
             await transcriptWriter.WriteAsync(buffer.AsMemory(0, read));
             await connectionTranscript.WriteAsync(buffer.AsMemory(0, read));
             await connectionTranscript.FlushAsync();

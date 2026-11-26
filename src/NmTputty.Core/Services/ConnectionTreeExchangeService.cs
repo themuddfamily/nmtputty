@@ -285,6 +285,9 @@ public sealed class ConnectionTreeExchangeService
             imported.AutoLoginDelaySeconds =
                 ConnectionProfile.NormalizeAutoLoginDelaySeconds(
                     imported.AutoLoginDelaySeconds);
+            imported.StartupScriptDelaySeconds =
+                ConnectionProfile.NormalizeStartupScriptDelaySeconds(
+                    imported.StartupScriptDelaySeconds);
             return imported;
         }).ToArray();
 

@@ -5,6 +5,7 @@ using NmTputty.Core.Lifecycle;
 namespace NmTputty.App.Interop;
 
 public readonly record struct NativeMenuAnchor(int ScreenX, int ScreenY);
+public sealed record TerminalMenuCommand(string Label, bool IsEnabled, Action Execute, string? NativeLabel = null);
 
 public interface ITerminalHost : IDisposable
 {
@@ -45,6 +46,8 @@ public interface ITerminalHost : IDisposable
         CancellationToken cancellationToken = default);
 
     void ShowSystemMenu(NativeMenuAnchor? anchor = null);
+
+    void ShowIntegratedMenu(IReadOnlyList<TerminalMenuCommand> commands, NativeMenuAnchor? anchor = null) => ShowSystemMenu(anchor);
 
     void OpenSettings();
 

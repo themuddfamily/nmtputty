@@ -51,6 +51,9 @@ public partial class SettingsWindow : Window
         ThemeCombo.SelectedItem = Settings.Theme;
         ConfirmCloseCheck.IsChecked = Settings.ConfirmBeforeClosingSessions;
         RestoreSessionsCheck.IsChecked = Settings.RestoreOpenSessions;
+        SaveProgramLayoutCheck.IsChecked = Settings.SaveProgramLayout;
+        GlobalReconnectCheck.IsChecked = Settings.GlobalAutoReconnect;
+        GlobalReconnectIntervalText.Text = Settings.GlobalReconnectIntervalSeconds.ToString(CultureInfo.CurrentCulture);
         CloseTabsCheck.IsChecked = Settings.CloseTabsOnNormalExit;
         CloseUnexpectedTabsCheck.IsChecked =
             Settings.CloseTabsOnUnexpectedExit;
@@ -146,6 +149,13 @@ public partial class SettingsWindow : Window
 
         var validatedPaths =
             new Dictionary<TerminalExecutableOption, string?>();
+        if (!double.TryParse(GlobalReconnectIntervalText.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var fixedInterval) ||
+            !double.IsFinite(fixedInterval) || fixedInterval is < 0.25 or > 3600)
+        {
+            AppMessageBox.Show(this, "The fixed reconnect interval must be between 0.25 and 3600 seconds.", "Settings");
+            GlobalReconnectIntervalText.Focus();
+            return;
+        }
         foreach (var option in _terminalExecutableOptions)
         {
             var path = option.ExecutablePath.Trim();
@@ -196,11 +206,14 @@ public partial class SettingsWindow : Window
         Settings.Theme = ThemeCombo.SelectedItem as string ?? "System";
         Settings.ConfirmBeforeClosingSessions = ConfirmCloseCheck.IsChecked == true;
         Settings.RestoreOpenSessions = RestoreSessionsCheck.IsChecked == true;
+        Settings.SaveProgramLayout = SaveProgramLayoutCheck.IsChecked == true;
         Settings.CloseTabsOnNormalExit = CloseTabsCheck.IsChecked == true;
         Settings.CloseTabsOnUnexpectedExit =
             CloseUnexpectedTabsCheck.IsChecked == true;
         Settings.ReconnectMaxAttempts = reconnectAttempts;
         Settings.ReconnectInitialDelaySeconds = reconnectDelay;
+        Settings.GlobalAutoReconnect = GlobalReconnectCheck.IsChecked == true;
+        Settings.GlobalReconnectIntervalSeconds = fixedInterval;
         DialogResult = true;
     }
 

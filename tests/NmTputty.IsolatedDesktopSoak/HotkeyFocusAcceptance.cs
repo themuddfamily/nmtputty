@@ -335,7 +335,7 @@ internal static partial class Program
             LaunchTimeout);
         if (!string.Equals(
                 focusButton.Current.HelpText,
-                "Return keyboard focus to the selected connected terminal.",
+                "Toggle keyboard focus between the application and selected connected terminal.",
                 StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
@@ -360,6 +360,24 @@ internal static partial class Program
         run.SelectedTerminalReceivedFocus =
             shellFocusAfter.FocusWindow == selectedTerminal.Handle &&
             focusAfter.FocusWindow == selectedTerminal.Handle;
+
+        InvokeAutomationElement(focusButton);
+        try
+        {
+            await WaitForConditionAsync(() => NativeMethods.DescribeGuiThreadFocus(mainWindow).FocusWindow == mainWindow && search.Current.HasKeyboardFocus,
+                LaunchTimeout, "The focus toggle did not restore the remembered server search control.");
+        }
+        catch (TimeoutException exception)
+        {
+            var focused = AutomationElement.FromHandle(mainWindow).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.HasKeyboardFocusProperty, true));
+            throw new InvalidOperationException($"Focus toggle restoration failed: native focus {NativeMethods.FormatHandle(NativeMethods.DescribeGuiThreadFocus(mainWindow).FocusWindow)}, WPF focus '{focused?.Current.Name}', search focused {search.Current.HasKeyboardFocus}.", exception);
+        }
+        run.FocusToggleRestoredApplication = true;
+        InvokeAutomationElement(focusButton);
+        await WaitForConditionAsync(() => HasSharedTerminalFocus(mainWindow, selectedTerminal.Handle), LaunchTimeout,
+            "The focus toggle did not return to the selected native terminal.");
+        run.FocusToggleReturnedTerminal = true;
 
         var finalWindows = NativeMethods.FindHostedPuttyWindows(
             mainWindow,
@@ -424,11 +442,14 @@ internal static partial class Program
 
     private static bool HasSharedTerminalFocus(
         IntPtr mainWindow,
-        IntPtr terminalWindow) =>
-        NativeMethods.DescribeGuiThreadFocus(mainWindow).FocusWindow ==
-            terminalWindow &&
-        NativeMethods.DescribeGuiThreadFocus(terminalWindow).FocusWindow ==
-            terminalWindow;
+        IntPtr terminalWindow)
+    {
+        var shell = NativeMethods.DescribeGuiThreadFocus(mainWindow);
+        var terminal = NativeMethods.DescribeGuiThreadFocus(terminalWindow);
+        return shell.FocusWindow == terminalWindow &&
+            terminal.FocusWindow == terminalWindow &&
+            terminal.ActiveWindow == terminalWindow;
+    }
 
     private static Task<NativeWindowSnapshot?>
         MonitorVisibleTopLevelPuttyAsync(
@@ -693,72 +714,76 @@ internal static partial class Program
             .SaveAsync(document);
     }
 
+    // The existing helper name is retained for the other acceptance cases.
+    // UIA runs on an MTA without a WPF dispatcher window of its own.
     private static async Task<T> RunOnDesktopStaThreadAsync<T>(
         IntPtr desktop,
         Func<Task<T>> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var completion = new TaskCompletionSource<T>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            Dispatcher? dispatcher = null;
             try
             {
                 if (!NativeMethods.SetThreadDesktop(desktop))
+                    throw new Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(),
+                        "Could not assign the UI Automation worker to the isolated desktop.");
+                T? result = default;
+                Exception? failure = null;
+                using (var context = new AutomationWorkerContext())
                 {
-                    throw new Win32Exception(
-                        System.Runtime.InteropServices.Marshal
-                            .GetLastWin32Error(),
-                        "Could not assign the UI Automation worker to the " +
-                        "isolated desktop.");
+                    SynchronizationContext.SetSynchronizationContext(context);
+                    context.Post(async _ =>
+                    {
+                        try { result = await action(); }
+                        catch (Exception exception) { failure = exception; }
+                        finally { context.Complete(); }
+                    }, null);
+                    context.Run();
+                    SynchronizationContext.SetSynchronizationContext(null);
                 }
 
-                dispatcher = Dispatcher.CurrentDispatcher;
-                SynchronizationContext.SetSynchronizationContext(
-                    new DispatcherSynchronizationContext(dispatcher));
-                _ = dispatcher.BeginInvoke(
-                    DispatcherPriority.Send,
-                    new Action(async () =>
-                    {
-                        try
-                        {
-                            completion.TrySetResult(await action());
-                        }
-                        catch (Exception exception)
-                        {
-                            completion.TrySetException(exception);
-                        }
-                        finally
-                        {
-                            dispatcher.BeginInvokeShutdown(
-                                DispatcherPriority.Send);
-                        }
-                    }));
-                Dispatcher.Run();
+                if (failure is not null)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                completion.TrySetResult(result!);
             }
-            catch (Exception exception)
-            {
-                completion.TrySetException(exception);
-                dispatcher?.BeginInvokeShutdown(DispatcherPriority.Send);
-            }
+            catch (Exception exception) { completion.TrySetException(exception); }
         })
-        {
-            IsBackground = true,
-            Name = $"NMT PuTTY isolated UIA {Guid.NewGuid():N}",
-        };
+        { IsBackground = true, Name = $"NMT PuTTY isolated UIA {Guid.NewGuid():N}" };
+        thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
-        try
-        {
-            return await completion.Task;
-        }
+        try { return await completion.Task; }
         finally
         {
             if (!thread.Join(TimeSpan.FromSeconds(10)))
-            {
-                throw new TimeoutException(
-                    "The isolated UI Automation worker did not stop.");
-            }
+                throw new TimeoutException("The isolated UI Automation worker did not stop.");
         }
+    }
+
+    private sealed class AutomationWorkerContext : SynchronizationContext, IDisposable
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _work = new();
+        private readonly int _threadId = Environment.CurrentManagedThreadId;
+        public override SynchronizationContext CreateCopy() => this;
+        public override void Post(SendOrPostCallback callback, object? state) => _work.Add(() => callback(state));
+        public override void Send(SendOrPostCallback callback, object? state)
+        {
+            if (Environment.CurrentManagedThreadId == _threadId) { callback(state); return; }
+            using var finished = new ManualResetEventSlim();
+            Exception? failure = null;
+            Post(_ =>
+            {
+                try { callback(state); }
+                catch (Exception exception) { failure = exception; }
+                finally { finished.Set(); }
+            }, null);
+            finished.Wait();
+            if (failure is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+        public void Run() { foreach (var action in _work.GetConsumingEnumerable()) action(); }
+        public void Complete() => _work.CompleteAdding();
+        public void Dispose() => _work.Dispose();
     }
 }

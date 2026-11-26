@@ -1,0 +1,378 @@
+MTPuTTY feature-gap audit — 24 October 2026
+
+Historical baseline: the 22 requested items from this audit have since been
+implemented. See FEATURE_DELIVERY_STATUS.txt for delivery and verification.
+
+Compared the current NMT PuTTY source at commit
+e7db65a99c863af7d880e855fae8406137727090 with the user's running
+MTPuTTY 1.8.5.261 (product version 1.8).
+
+Reference executable: C:\Program Files (x86)\MTPuTTY\mtputty.exe
+SHA-256: 8abaab9eb197f196e3c4adcf9c3e3d62489b7fe9e29349abfd1d278c73df5e6d
+The bundled readme stops at 1.8.0.244; that is not the installed version.
+
+This audit finds 23 absent or partially matched user workflows, plus deliberate
+compatibility/capacity differences below. Many are smaller interaction gaps:
+NMT already implements most of the main terminal-management capabilities.
+
+Evidence and scope
+
+REA 6.5.0 inspected the executable's complete PE resource tree: 148 resources,
+including 15 Delphi forms. Its Evidence ID is
+ev_cca80f9ef6c9054eebc2de0511fb12a74bcdc5a3084847736624ae604f3fea12.
+A local decoder parsed those exact form payloads and verified each payload
+against the SHA-256 and byte ranges returned by REA. This reveals authored
+controls, choices, and event-handler names; it does not prove handler behavior.
+
+Windows window/menu APIs and accessibility were used to inspect the already
+running application and briefly open/cancel Settings, Properties for a new
+server, Multiple Update, Hotkeys, Send Script, and Script commands dialogs.
+No terminal command or script was sent, no connection was opened/closed, and
+no inspection dialog was accepted with OK. Dialog navigation was temporary.
+
+REA's native UI observer is macOS-only in this session; its Windows Ghidra
+provider was not configured. No native decompilation or debugger execution
+was performed. Windows UI observations below came from the separate helper,
+not from REA's native UI tool. No configuration/install repair was required.
+
+Evidence files are in:
+C:\Users\themu\AppData\Local\Temp\nmtputty-feature-audit-20261024\
+  rea-evidence.json       — original retained REA resource Evidence bundle
+  mtputty-forms.json      — decoded complete authored form structures
+  mtputty-forms.txt       — readable selected controls/events
+  live-menus.json         — running app's menu inventory
+  *.png / corresponding *.json — temporary window/dialog captures
+These are local investigation artifacts, not checked-in application assets.
+
+Below, 'UI' means the control was observed in the running application;
+'form' means an authored control/property was found in the shipped resource;
+'vendor' means the official documentation describes the behavior. A control
+observation establishes availability, not successful end-to-end execution.
+NMT absence claims are bounded to current src/NmTputty.App and Core source,
+including models, menus, handlers, launch, persistence and automation paths.
+
+1. Original MTPuTTY script syntax and inline special-key expansion — missing
+
+   MTPuTTY's live Script commands dialog documents ###_SLEEP:XXXX and tokens
+   such as {#_ESCAPE}, {#_ARROW_UP}, {#_ENTER}, {#_BACKSPACE} and {#_F1}.
+   NMT recognizes only whole-line _NAME:argument directives, with built-in
+   _SLEEP:milliseconds and _KEY:name. It has no parser for those legacy inline
+   placeholders or the ###_SLEEP prefix. Those spellings fall through as
+   literal SendTerminalText, so existing MTPuTTY scripts are not compatible.
+   Reference: UI script-commands.png; form TFRMSCRIPTKEYS.
+   NMT: Core/Automation/TerminalScriptCompiler.cs:123, :150, :238;
+        Core/Automation/AutomationDirectiveProvider.cs:268.
+   Highest-priority compatibility gap; delays and ordinary special keys
+   themselves are already supported using NMT syntax.
+
+2. Named Ctrl-key macros — missing
+
+   The same MTPuTTY dialog documents Ctrl+A through Ctrl+Z, Ctrl+[ and Ctrl+]
+   tokens. NMT's typed key enum and UI contain navigation/editing/F1-F12 keys
+   but no Ctrl-letter/chord key model. There is no readable named equivalent
+   in the built-in script language. Raw control characters can be represented
+   as text; this is not a claim that sending every control byte is impossible.
+   Reference: UI script-commands.png.
+   NMT: Core/Automation/TerminalScriptCompiler.cs:5;
+        App/Interop/PuttyWindowMessenger.cs:136.
+
+3. Editable Quick Send toolbar with Send to all — partial
+
+   MTPuTTY has an editable quick-send field, Send button, and Send to all
+   checkbox in its main toolbar. NMT's direct key selector sends a named key
+   only to the selected session. Broadcast text/keys require Send Script.
+   Reference: UI mtputty-open.png; form TFRMMAIN/cbQuickSend,
+              btnQuickSend, cbxQuickSendAll.
+   NMT: App/MainWindow.xaml.cs:2375–2416.
+
+4. Select all / Select none / Inverse selection for script recipients — missing
+
+   All three actions are present in the live MTPuTTY Send Script dialog.
+   NMT exposes individual persistent target checkboxes only.
+   Reference: UI send-script.png; form TFRMSEND.
+   NMT: App/Views/SendScriptWindow.xaml:40–57 and its code-behind.
+
+5. Independent startup-script delay — partial
+
+   MTPuTTY Properties has separate password-delay and script-delay fields.
+   NMT has one automatic-login delay before sending the credential, then runs
+   the startup script without a separate delay preference. A leading _SLEEP
+   directive is an available workaround. Do not add a missing username-delay
+   claim: this reference form does not expose such a field.
+   Reference: UI new-server-properties.png and profile-script.png;
+              TFRMPUTTYPROPS/edPasswordDelay, edScriptDelay.
+   NMT: Core/Models/ConnectionProfile.cs:39;
+        App/MainWindow.xaml.cs:1820–1853.
+
+6. Bulk username updates — partial
+
+   MTPuTTY Multiple Update independently selects User name and Password,
+   allowing either or both to be changed for chosen tree entries. NMT's bulk
+   update changes a password/token only. Username edits are individual.
+   Reference: UI multiple-update.png; form TFRMMULTICHANGE.
+   NMT: App/BulkCredentialUpdateWindow.xaml:40–45;
+        Core/Security/CredentialBulkUpdateService.cs:54.
+
+7. Saved PuTTY-session picker inside Server Properties — partial
+
+   MTPuTTY offers a populated saved-session dropdown, an authored endpoint
+   summary, and a Run PuTTY Config button directly in Properties. NMT requires
+   typing a saved-session name into a plain TextBox; its separate Import and
+   Tools/PuTTY Configuration workflows provide alternatives. NMT already
+   supports -load and saved-session-only profiles.
+   Reference: UI new-server-properties.png; TFRMPUTTYPROPS/cbSession,
+              lbSessionData, btnPuttyConfig; vendor getting-started guide.
+   NMT: App/Views/ProfileEditorWindow.xaml:82;
+        App/Views/ProfileEditorWindow.xaml.cs:74;
+        Core/Services/PuttyCommandBuilder.cs:24.
+
+8. Editing a stored credential from Server Properties — partial convenience
+
+   MTPuTTY has a password field alongside its other profile fields. NMT manages
+   stored/one-shot credentials in separate dialogs and actions. Credential
+   storage and automatic login are already implemented; only this integrated
+   editing workflow is absent. This is not a request for plaintext storage or
+   for exposing passwords in launch arguments.
+   Reference: UI new-server-properties.png; TFRMPUTTYPROPS/edPassword.
+   NMT: App/Views/ProfileEditorWindow.xaml:127–195;
+        App/CredentialEntryWindow.xaml:39.
+
+9. Recent connections and a persistent useful Start page — missing
+
+   MTPuTTY's Start page has a recent-connections list with double-click reopen,
+   configuration/default-script-folder information, portable-mode guidance,
+   and a choice about hiding the page when terminal tabs are displayed. The
+   running app shows a Start page tab alongside terminal tabs. NMT has only an
+   empty-workspace splash with Add a server and no recent-connection history.
+   Reference: UI mtputty-open.png; TFRMSTART/lvRecents, cbxHideStart,
+              lbConfigFile, lbScriptFolder, lbPortable.
+   NMT: App/MainWindow.xaml:1290–1316;
+        App/MainWindow.xaml.cs:5485–5495;
+        Core/Models/ShellPreferences.cs:39.
+   Recent-list contents and a reopen were not exercised against user servers.
+
+10. Search/filter within the open Sessions navigator — partial
+
+    MTPuTTY's Sessions tool pane has its own Search edit plus connection/status
+    list. NMT has a session-switching dropdown and tab strip but no equivalent
+    session-list filter/search field. Server-tree search is already present.
+    Reference: TFRMMAIN/dockConnections, edConFilter, lvConnections,
+               whose authored columns are Connection and Status.
+    NMT: App/MainWindow.xaml:1065–1083;
+         App/MainWindow.xaml.cs:3642–3707.
+    Search-control availability is established statically; no query was run.
+
+11. Dock-system tool panes and pin/auto-hide controls — partial
+
+    MTPuTTY uses docking controls for Servers and Sessions, with authored
+    Hide/AutoHide caption buttons; the live Servers pane visibly has a pin.
+    NMT's sidebar supports left/right, width and visibility; Sessions is a
+    fixed header dropdown. It has no corresponding tool-pane pin/auto-hide
+    preference or docking model. Terminal split/dock layouts ARE implemented.
+    Reference: UI mtputty-open.png; TFRMMAIN/dockMgrMain.CaptionButtons,
+               dockServers, dockConnections.
+    NMT: Core/Models/ShellPreferences.cs:5–8, :47–53;
+         App/MainWindow.xaml:1065.
+    Tool-pane floating, every dock target, and pin transitions were not
+    exercised. Do not treat the generic TFRMDOCKINGSETUP library form as proof
+    that its entire designer UI is exposed to MTPuTTY users.
+
+12. Top/bottom tab placement — missing
+
+    MTPuTTY Settings offers Top and Bottom tab positions. NMT fixes its session
+    strip above the workspace and has no tab-placement preference.
+    Reference: UI settings-confirmed.png; TFRMSETTINGS/cbTabPos.Items.
+    NMT: App/MainWindow.xaml:950–1063;
+         Core/Models/ShellPreferences.cs.
+
+13. Independent layout-save and open-session-save switches — partial
+
+    MTPuTTY Advanced settings exposes separate Program layout and Open sessions
+    autosave checkboxes. NMT can opt into session restoration but has no
+    independent switch for remembering/forgetting program/dock layout.
+    Reference: UI settings-advanced.png; TFRMSETTINGS/cbxSaveLayout,
+               cbxSaveSessions; vendor changelog.
+    NMT: Core/Models/WorkspaceSettings.cs:15, :27;
+         App/MainWindow.xaml.cs:6953, :6973.
+
+14. Ctrl+drag duplication of servers and session tabs — partial
+
+    MTPuTTY documents mouse+Ctrl duplication. NMT implements explicit Duplicate
+    commands but both tree and session drag handlers allow Move only and have
+    no modifier-dependent copy path.
+    Reference: vendor changelog version 1.5.
+    NMT: App/MainWindow.xaml.cs:3809–3812, :5678–5681, :5728.
+    This is a gesture gap, not a missing Duplicate feature.
+
+15. Multi-highlight selection in the server tree — partial
+
+    MTPuTTY's server tree has MultiSelect=true and its FAQ describes highlighting
+    multiple servers before Connect. NMT uses a single selected tree item plus
+    persisted IncludeInBatch checkboxes. Multiple connection launch is already
+    supported, but transient multi-highlight selection is a different workflow.
+    Reference: TFRMMAIN/tvServers.MultiSelect; vendor FAQ.
+    NMT: App/MainWindow.xaml:848–925;
+         App/MainWindow.xaml.cs:5504–5528;
+         Core/Models/ConnectionProfile.cs:46.
+    Exact Ctrl/Shift range-selection semantics were not physically exercised.
+
+16. Attach several orphan PuTTY windows in one operation — partial
+
+    MTPuTTY's Attach dialog says session(s) and its list has MultiSelect=true.
+    NMT's attach picker explicitly uses SelectionMode=Single and returns one
+    SelectedWindow. Repeating attachment remains possible.
+    Reference: TFRMATTACH/lvSessions.MultiSelect and its instructional label.
+    NMT: App/Views/AttachPuttyWindowWindow.xaml:57;
+         App/Views/AttachPuttyWindowWindow.xaml.cs:22, :57–72.
+    Static control evidence; no user's orphan window was attached.
+
+17. Remappable shortcuts for the wider command set — partial
+
+    MTPuTTY's live Hotkeys dialog includes Add server, Create folder, Remove,
+    Connect selected, Properties, Import/Export Tree, Multiple Update,
+    show/hide Sessions and Toolbar, Attach, Detach and Rename, among others.
+    NMT's configurable HotkeyAction enum contains only 12 actions and excludes
+    those examples. Existing configurable shortcuts are not absent.
+    Reference: UI hotkeys.png; TFRMHOTKEYMAP.
+    NMT: Core/Models/HotkeyAction.cs:3–17;
+         App/MainWindow.xaml.cs:7186–7201.
+
+18. One shortcut that toggles app/terminal focus — partial
+
+    MTPuTTY describes Ctrl+~ as switching between the application and active
+    PuTTY window. NMT's corresponding FocusTerminal action always focuses the
+    terminal; FocusServerTree is a separate action. There is no remembered
+    app-control/terminal toggle on the same shortcut.
+    Reference: UI hotkeys.png; vendor changelog version 1.2.
+    NMT: App/MainWindow.xaml.cs:2828–2835;
+         Core/Services/HotkeyDefaults.cs:16.
+    No physical key chord was sent to the user's active terminal.
+
+19. Complete wrapper-aware PuTTY context-menu workflow — partial
+
+    MTPuTTY documents WinMenu/Apps opening the menu and wrapper-specific menu
+    commands, including its own Duplicate that inherits credentials/scripts.
+    NMT has header/menu/tab-right-click entry points, but no wrapper Apps-key
+    binding, and displays the unaugmented native PuTTY menu. Its own Duplicate,
+    Rename and Detach actions live elsewhere in the NMT shell. Native PuTTY
+    Duplicate can therefore create a standalone window instead of an NMT tab.
+    Reference: vendor FAQ, system-menu and duplicate-session questions.
+    NMT: App/Interop/PuttyHost.cs:527–588;
+         App/MainWindow.xaml.cs:2781;
+         Core/Services/HotkeyParser.cs:25–34.
+    The absence of a wrapper binding is source-confirmed. PuTTY's own Apps-key
+    behavior while embedded was not physically tested and remains unknown.
+
+20. Automatic initial PuTTY-session import — missing
+
+    MTPuTTY advertises automatically importing saved PuTTY sessions into its
+    tree. NMT provides explicit PuTTY/KiTTY import/refresh actions; its startup
+    handler does not discover/import those sources automatically.
+    Reference: installed readme and vendor changelog version 1.1.
+    NMT: App/MainWindow.xaml.cs:213–281, :642–695.
+    No first-run MTPuTTY experiment against the real user registry was made;
+    reference startup behavior is vendor-documented.
+
+21. Global fixed-interval automatic-reconnect option — partial
+
+    MTPuTTY exposes one global Auto reconnect in N seconds setting. NMT enables
+    reconnect per profile and applies a shared finite attempt limit with
+    exponential backoff. There is no global enable switch/fixed-interval mode
+    with the same interaction. NMT automatic reconnect itself is implemented.
+    Reference: UI settings-confirmed.png; TFRMSETTINGS/cbxAutoReconnect.
+    NMT: App/MainWindow.xaml.cs:1376–1396;
+         Core/Lifecycle/TerminalLifecycleMachine.cs:97–101, :155.
+    This audit does not establish that MTPuTTY retries indefinitely.
+
+22. In-app Check for new version — missing
+
+    The running MTPuTTY Help menu exposes that action. NMT has About only;
+    Velopack startup integration exists, but there is no app update-check
+    command/UI or UpdateManager workflow in the inspected source.
+    Reference: live-menus.json, Help/Check for new version (ID 35).
+    NMT: App/MainWindow.xaml:653–655; App/App.xaml.cs:18–20.
+    MTPuTTY's update command was inventoried, not invoked.
+
+23. In-app help links and script-command reference — missing
+
+    MTPuTTY exposes FAQ, Getting started and Script commands; Send Script also
+    opens its command/key reference. NMT Help contains only About and the
+    script editor has a short static directive hint. Repository documentation
+    and the separate key selector do not supply the same in-app help workflow.
+    Reference: live-menus.json; UI script-commands.png and send-script.png.
+    NMT: App/MainWindow.xaml:653–655;
+         App/Views/SendScriptWindow.xaml:79–85.
+
+Deliberate compatibility/design differences to decide separately
+
+A. MTPuTTY XML round trip and complete migration are not implemented. NMT can
+   import a bounded endpoint/tree subset, but deliberately discards passwords,
+   CLParams, scripts/delays, preferences, layout and open-session data. It
+   exports .nmtptree.json rather than MTPuTTY XML. Existing NMT tree import,
+   export and merge are present; compatibility is the gap.
+   NMT: Core/Services/MtputtyXmlImportService.cs:502–535;
+        Core/Services/ServerTreeFileService.cs:8, :37;
+        docs/MIGRATION.md:19–39.
+
+B. Stored credentials do not travel in NMT's portable folder: the built-in
+   provider is Windows Credential Manager. MTPuTTY stores encrypted credential
+   data in its XML-based configuration. Cross-machine decryptability of that
+   reference data was not tested, so portable-password equivalence is UNKNOWN,
+   not an established missing working feature. No real secrets were inspected.
+   NMT: App/MainWindow.xaml.cs:133–138;
+        App/Services/WindowsCredentialManagerProvider.cs.
+
+C. NMT intentionally bounds data and operations: 4,096 profiles, folders and
+   persisted open sessions; default multi-connect batches of 64; automation
+   batches of at most 64; credential replacement at most 64. The vendor
+   advertises unlimited wrapped sessions, but no high-capacity reference test
+   was performed. These are capacity differences, not absent basic features.
+   NMT: Core/Services/JsonWorkspaceStore.cs:16–18;
+        Core/Sessions/ConnectionBatchPlanner.cs:36–37;
+        Core/Automation/TerminalAutomationExecutor.cs:63;
+        Core/Security/CredentialBulkUpdateService.cs:42.
+
+Already implemented: do not put these on the missing-feature backlog
+
+SSH/Telnet/Rlogin/Raw/Serial; PuTTY/KiTTY hosting and saved-session reuse;
+folders, server search with ancestor highlighting, sort and manual ordering;
+tree copy/paste and explicit duplication; folder/checked-server multi-connect;
+Quick Connect; tab rename/duplicate/reorder, title mirroring, close buttons and
+middle-close; attach/detach; native PuTTY system-menu and settings access;
+normal/unexpected exit policies and automatic reconnect; concurrent scripts,
+sleep, ordinary special keys, file load/save and persistent target choices;
+protected credentials and bulk password replacement; terminal docking,
+tiling, splitters, layout reset and session restoration; configurable hotkeys;
+themes, shell visibility, window/sidebar placement and portable builds.
+
+Implemented but still needing acceptance evidence
+
+The repository separately tracks physical pointer docking/splitter/reorder,
+literal hardware-key paths, mixed-DPI behavior, and signed clean-user
+installer install/upgrade/uninstall. These are validation/release gaps, not
+proof of missing implementations. See docs/PARITY.md, docs/PRODUCT.md and
+docs/ACCEPTANCE.md. This audit did not rerun the test/build matrix.
+
+Unresolved reference behaviors, excluded from the confirmed gap list
+
+Whether MTPuTTY remembers unsent script text between dialog openings; precise
+selected-folder versus global sorting scope; every floating/auto-hide docking
+transition; undocumented startup/connection CLI options; actual Apps-key
+behavior; cross-machine password decryption; extreme capacity; and native
+implementation internals. No equivalent was invented from a label alone.
+
+Official corroboration, checked 24 October 2026
+
+https://ttyplus.com/multi-tabbed-putty/
+https://ttyplus.com/multi-tabbed-putty/getting-started-with-mtputty/
+https://ttyplus.com/multi-tabbed-putty/faq/
+https://ttyplus.com/multi-tabbed-putty/changelog/
+
+Suggested implementation order: script syntax and Ctrl keys; Quick Send and
+script-target selection; script timing and bulk username changes; recents and
+Sessions filtering; remaining interaction/options conveniences. XML/credential
+portability and capacity should be explicit product decisions.
+
+Coverage is the installed menus/dialogs, embedded forms, vendor-documented
+workflows and the current NMT source. This is not a proof of exhaustive parity
+with every undocumented native code path in MTPuTTY.

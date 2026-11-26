@@ -310,7 +310,7 @@ internal static partial class Program
             (options.QuickConnect ? 2 : 0) +
             (options.TabRename ? 4 : 0) +
             (options.SessionRestore ? 6 : 0) +
-            (options.AutomationDelivery ? 2 : 0) +
+            (options.AutomationDelivery ? 4 : 0) +
             (options.OwnershipQuit ? 4 : 0);
         Process? fixture = null;
         Task<string>? fixtureOutputTask = null;
@@ -910,7 +910,7 @@ internal static partial class Program
                         fixtureTranscriptPath,
                         totalConnections -
                         (options.OwnershipQuit ? 4 : 0) -
-                        1,
+                        3,
                         options.DirectiveDeliveryOnly,
                         appIdentities,
                         puttyIdentities);
@@ -1113,7 +1113,9 @@ internal static partial class Program
 
             if (File.Exists(readyPath))
             {
-                var text = await File.ReadAllTextAsync(readyPath);
+                string text;
+                try { text = await File.ReadAllTextAsync(readyPath); }
+                catch (IOException) { await Task.Delay(PollInterval); continue; }
                 if (int.TryParse(
                         text,
                         NumberStyles.None,
@@ -1834,17 +1836,35 @@ internal static partial class Program
     }
 
     private static void InvokeAutomationElement(AutomationElement element)
-    {
-        if (!element.TryGetCurrentPattern(
-                InvokePattern.Pattern,
-                out var patternObject) ||
-            patternObject is not InvokePattern pattern)
+        => RunBoundedAutomationCall(() =>
         {
-            throw new InvalidOperationException(
-                $"'{element.Current.Name}' does not expose Invoke.");
-        }
+            if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var patternObject) || patternObject is not InvokePattern pattern)
+                throw new InvalidOperationException("The selected control does not expose Invoke.");
+            pattern.Invoke();
+        });
 
-        pattern.Invoke();
+    private static void RunBoundedAutomationCall(Action action)
+    {
+        var desktop = NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId());
+        Exception? failure = null;
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                if (!NativeMethods.SetThreadDesktop(desktop))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not bind the invoke worker to the isolated desktop.");
+                action();
+            }
+            catch (Exception exception) { failure = exception; }
+        })
+        { IsBackground = true };
+        worker.SetApartmentState(ApartmentState.MTA);
+        worker.Start();
+        if (!worker.Join(TimeSpan.FromSeconds(15)))
+            throw new TimeoutException("The isolated UI Automation call did not finish within 15 seconds.");
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+
     }
 
     private static async Task<string[]> ReadAutomationListItemsAsync(
@@ -3212,7 +3232,7 @@ internal static partial class Program
         foreach (var window in slots)
         {
             if (!window.Visible ||
-                (window.Style & NativeMethods.WsChild) == 0 ||
+                (window.Style & NativeMethods.WsChild) != 0 ||
                 window.Root != mainWindow ||
                 window.ClientBounds.Width < 100 ||
                 window.ClientBounds.Height < 80 ||
@@ -4648,6 +4668,8 @@ internal sealed class HotkeyFocusEvidence
 
 internal sealed class HotkeyFocusRunEvidence
 {
+    public bool FocusToggleRestoredApplication { get; set; }
+    public bool FocusToggleReturnedTerminal { get; set; }
     public string Stage { get; set; } = string.Empty;
 
     public int ApplicationProcessId { get; set; }
@@ -5086,6 +5108,7 @@ internal static class NativeMethods
     public const int SwRestore = 9;
 
     private const int GwlStyle = -16;
+    private const uint GaParent = 1;
     private const uint GaRoot = 2;
     private const uint MonitorDefaultToNearest = 0x00000002;
     private const uint Th32csSnapProcess = 0x00000002;
@@ -5401,6 +5424,7 @@ internal static class NativeMethods
         GetWindowRect(window, out var rect);
         GetClientRect(window, out var clientRect);
         MapWindowPoints(window, IntPtr.Zero, ref clientRect, 2);
+        var root = GetAncestor(window, GaRoot);
         return new NativeWindowSnapshot(
             window,
             checked((int)processId),
@@ -5408,8 +5432,8 @@ internal static class NativeMethods
             title.ToString(),
             IsWindowVisible(window),
             GetWindowStyle(window),
-            GetParent(window),
-            GetAncestor(window, GaRoot),
+            root != window ? GetAncestor(window, GaParent) : IntPtr.Zero,
+            root,
             new NativeRect(
                 rect.Left,
                 rect.Top,
@@ -5694,7 +5718,7 @@ internal static class NativeMethods
         ref ProcessEntry32 processEntry);
 
     [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(
+    public static extern uint GetWindowThreadProcessId(
         IntPtr window,
         out uint processId);
 
@@ -5747,9 +5771,6 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsWindow(IntPtr window);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetParent(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr window, uint flags);

@@ -164,6 +164,9 @@ public sealed class ServerTreeTransferService
                 profile.AutoLoginDelaySeconds =
                     ConnectionProfile.NormalizeAutoLoginDelaySeconds(
                         profile.AutoLoginDelaySeconds);
+                profile.StartupScriptDelaySeconds =
+                    ConnectionProfile.NormalizeStartupScriptDelaySeconds(
+                        profile.StartupScriptDelaySeconds);
             }
 
             JsonWorkspaceStore.ValidateBounds(document);

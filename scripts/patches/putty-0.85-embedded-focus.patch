@@ -1,0 +1,42 @@
+diff --git a/windows/window.c b/windows/window.c
+index 37a20e8..6382489 100644
+--- a/windows/window.c
++++ b/windows/window.c
+@@ -441,6 +441,19 @@ char *terminal_window_class_a(void)
+ 
+ HINSTANCE hinst;
+ 
++static bool gui_terminal_has_focus(HWND hwnd)
++{
++    if (!(GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CHILD))
++        return GetForegroundWindow() == hwnd;
++
++    /* Only top-level windows can be foreground. An embedded terminal
++     * has focus when it owns keyboard input in the foreground queue. */
++    GUITHREADINFO foreground = {0};
++    foreground.cbSize = sizeof(foreground);
++    return GetGUIThreadInfo(0, &foreground) &&
++        foreground.hwndFocus == hwnd;
++}
++
+ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
+ {
+     MSG msg;
+@@ -797,7 +810,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
+     ShowWindow(wgs->term_hwnd, show);
+     SetForegroundWindow(wgs->term_hwnd);
+ 
+-    term_set_focus(wgs->term, GetForegroundWindow() == wgs->term_hwnd);
++    term_set_focus(wgs->term, gui_terminal_has_focus(wgs->term_hwnd));
+     UpdateWindow(wgs->term_hwnd);
+ 
+     gui_terminal_ready(wgs->term_hwnd, &wgs->seat, wgs->backend);
+@@ -829,7 +842,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
+         } else {
+             timeout = INFINITE;
+             /* The messages seem unreliable; especially if we're being tricky */
+-            term_set_focus(wgs->term, GetForegroundWindow() == wgs->term_hwnd);
++            term_set_focus(wgs->term, gui_terminal_has_focus(wgs->term_hwnd));
+         }
+ 
+         HandleWaitList *hwl = get_handle_wait_list();

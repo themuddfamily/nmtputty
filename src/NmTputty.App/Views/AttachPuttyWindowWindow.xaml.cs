@@ -16,7 +16,9 @@ public partial class AttachPuttyWindowWindow : Window
         RefreshWindows();
     }
 
-    public AttachablePuttyWindow? SelectedWindow { get; private set; }
+    public IReadOnlyList<AttachablePuttyWindow> SelectedWindows { get; private set; } = [];
+
+    public AttachablePuttyWindow? SelectedWindow => SelectedWindows.FirstOrDefault();
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {
@@ -42,7 +44,8 @@ public partial class AttachPuttyWindowWindow : Window
 
     private void AcceptSelection()
     {
-        if (WindowGrid.SelectedItem is not AttachablePuttyWindow selected)
+        var selected = WindowGrid.SelectedItems.Cast<AttachablePuttyWindow>().ToArray();
+        if (selected.Length == 0)
         {
             AppMessageBox.Show(
                 this,
@@ -53,7 +56,7 @@ public partial class AttachPuttyWindowWindow : Window
             return;
         }
 
-        SelectedWindow = selected;
+        SelectedWindows = selected;
         DialogResult = true;
     }
 }

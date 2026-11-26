@@ -54,6 +54,8 @@ public partial class ShellSettingsWindow : Window
             "0.##",
             CultureInfo.CurrentCulture);
         ShowTabCloseButtonsCheckBox.IsChecked = _source.ShowTabCloseButtons;
+        TabPlacementComboBox.ItemsSource = Enum.GetValues<SessionTabPlacement>();
+        TabPlacementComboBox.SelectedItem = _source.TabPlacement;
         ConfirmQuitCheckBox.IsChecked =
             _source.ConfirmQuitWithOpenSessions;
         TreeSortComboBox.SelectedItem =
@@ -105,6 +107,7 @@ public partial class ShellSettingsWindow : Window
             _source with
             {
                 ShowStartPage = ShowStartPageCheckBox.IsChecked == true,
+                TabPlacement = TabPlacementComboBox.SelectedItem is SessionTabPlacement tabs ? tabs : SessionTabPlacement.Top,
                 ShowToolbar = ShowToolbarCheckBox.IsChecked == true,
                 ShowMainMenu = ShowMainMenuCheckBox.IsChecked == true,
                 ShowSessionNavigator =

@@ -22,6 +22,7 @@ public sealed class TreeItemViewModel : ObservableObject
 {
     private bool _isExpanded;
     private bool _isSelected;
+    private bool _isHighlighted;
     private bool? _isBatchSelected;
     private TreeDropIndicator _dropIndicator;
     private readonly bool _persistExpansion;
@@ -95,6 +96,12 @@ public sealed class TreeItemViewModel : ObservableObject
     {
         get => _isSelected;
         set => SetProperty(ref _isSelected, value);
+    }
+
+    public bool IsHighlighted
+    {
+        get => _isHighlighted;
+        set => SetProperty(ref _isHighlighted, value);
     }
 
     public TreeDropIndicator DropIndicator

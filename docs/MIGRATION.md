@@ -87,6 +87,24 @@ sensitive, keep both the source XML and any NMT PuTTY tree export private.
 
 ## Upgrading an existing NMT PuTTY workspace
 
+Workspace schema 10 adds an independent startup-script delay and optional
+global fixed-interval reconnect. Older workspaces retain zero script delay
+and keep global reconnect off. Existing profile reconnect choices continue
+to apply. Credential changes made in Server Properties stay in the configured
+credential provider and are rolled back if saving the profile fails.
+Layout saving remains enabled independently of session restoration, and tabs
+remain at the top until a different position is selected in Appearance.
+
+Schema 10 also adds up to 20 recent connections containing endpoint metadata
+and optional saved-profile IDs, without credentials, usernames, arguments or
+scripts. History starts empty and can be cleared on the Start page. Servers
+and Open sessions tool panes save their pin, auto-hide, float and dock choices.
+Existing server-pane side and width settings remain in effect. New shortcut
+actions are added without changing existing assignments; unassigned actions
+can be configured in Hotkeys. Ctrl+` now toggles application/terminal focus,
+and Apps (also accepted as WinMenu) opens the integrated terminal menu when a
+terminal has focus.
+
 Workspace schema 5 added the per-tab Send Script target choice. Schema 6 adds
 optional `connectionSourceId` and `connectionSourceItemId` provenance to saved
 profiles. Schema 7 adds the stable-ID manual tree-order sequence. Schema-6 and
@@ -110,6 +128,6 @@ remain independent. Refresh updates source-owned endpoint metadata but preserves
 the local profile name, arguments, script, automatic-login and reconnect
 settings, batch choice, credentials, and tree placement.
 
-The first successful workspace save writes schema 9 atomically. No profile,
+The first successful workspace save writes schema 10 atomically. No profile,
 folder, layout, active-tab, or credential-vault data is removed by this
 migration.

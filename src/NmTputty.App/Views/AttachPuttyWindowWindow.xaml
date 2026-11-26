@@ -38,19 +38,20 @@
             <TextBlock Margin="0,6,0,14"
                        Foreground="{DynamicResource MutedTextBrush}"
                        TextWrapping="Wrap"
-                       Text="Choose a standalone PuTTY or KiTTY session. Attached windows are temporary and are not restored when NMT PuTTY restarts." />
+                       Text="Choose one or more standalone PuTTY or KiTTY sessions. Use Ctrl or Shift to select several. Attached windows are temporary and are not restored when NMT PuTTY restarts." />
         </StackPanel>
 
         <DataGrid x:Name="WindowGrid"
                   AutomationProperties.AutomationId="AttachableWindowGrid"
                   AutomationProperties.Name="Standalone terminal windows"
-                  AutomationProperties.HelpText="Select one standalone PuTTY or KiTTY window to attach."
+                  AutomationProperties.HelpText="Select one or more standalone PuTTY or KiTTY windows to attach."
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
                   HeadersVisibility="Column"
                   IsReadOnly="True"
-                  SelectionMode="Single"
+                  SelectionMode="Extended"
+                  SelectionUnit="FullRow"
                   GridLinesVisibility="Horizontal"
                   Background="{DynamicResource SurfaceBrush}"
                   Foreground="{DynamicResource TextBrush}"

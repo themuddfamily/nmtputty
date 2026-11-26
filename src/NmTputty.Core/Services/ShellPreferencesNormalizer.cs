@@ -34,7 +34,10 @@ public static class ShellPreferencesNormalizer
         return source with
         {
             SidebarPlacement = sidebarPlacement,
+            TabPlacement = Enum.IsDefined(source.TabPlacement) ? source.TabPlacement : SessionTabPlacement.Top,
             SidebarWidth = sidebarWidth,
+            ServerToolPane = source.ServerToolPane is null ? null : ToolPanePreferences.Normalize(source.ServerToolPane),
+            SessionsToolPane = ToolPanePreferences.Normalize(source.SessionsToolPane ?? new() { IsVisible = false }),
             TreeSort = treeSort,
             ToolbarCommandIds = ToolbarCommandPreferences.Normalize(
                 source.ToolbarCommandIds),

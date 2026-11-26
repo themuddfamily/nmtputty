@@ -14,6 +14,8 @@ public sealed class WorkspaceSettings
 
     public bool RestoreOpenSessions { get; set; }
 
+    public bool SaveProgramLayout { get; set; } = true;
+
     public bool CloseTabsOnNormalExit { get; set; }
 
     public bool CloseTabsOnUnexpectedExit { get; set; }
@@ -23,6 +25,10 @@ public sealed class WorkspaceSettings
     public int ReconnectMaxAttempts { get; set; } = 3;
 
     public double ReconnectInitialDelaySeconds { get; set; } = 2;
+
+    public bool GlobalAutoReconnect { get; set; }
+
+    public double GlobalReconnectIntervalSeconds { get; set; } = 30;
 
     public TerminalLayoutMode TerminalLayout { get; set; } = TerminalLayoutMode.Single;
 
@@ -58,11 +64,14 @@ public sealed class WorkspaceSettings
             Theme = Theme,
             ConfirmBeforeClosingSessions = ConfirmBeforeClosingSessions,
             RestoreOpenSessions = RestoreOpenSessions,
+            SaveProgramLayout = SaveProgramLayout,
             CloseTabsOnNormalExit = CloseTabsOnNormalExit,
             CloseTabsOnUnexpectedExit = CloseTabsOnUnexpectedExit,
             FollowTerminalWindowTitle = FollowTerminalWindowTitle,
             ReconnectMaxAttempts = ReconnectMaxAttempts,
             ReconnectInitialDelaySeconds = ReconnectInitialDelaySeconds,
+            GlobalAutoReconnect = GlobalAutoReconnect,
+            GlobalReconnectIntervalSeconds = GlobalReconnectIntervalSeconds,
             TerminalLayout = TerminalLayout,
             TerminalPaneLayouts = TerminalPaneLayouts?.ToDictionary(
                 pair => pair.Key,

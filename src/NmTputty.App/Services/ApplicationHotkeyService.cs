@@ -19,6 +19,7 @@ public sealed class ApplicationHotkeyService : IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly Func<uint, bool> _ownsForegroundProcess;
     private readonly Action<HotkeyAction> _execute;
+    private readonly Func<HotkeyAction, bool>? _canExecute;
     private readonly HookProcedure _hookProcedure;
     private readonly ApplicationHotkeyRouter _router = new();
     private IntPtr _hook;
@@ -26,11 +27,13 @@ public sealed class ApplicationHotkeyService : IDisposable
     public ApplicationHotkeyService(
         Dispatcher dispatcher,
         Func<uint, bool> ownsForegroundProcess,
-        Action<HotkeyAction> execute)
+        Action<HotkeyAction> execute,
+        Func<HotkeyAction, bool>? canExecute = null)
     {
         _dispatcher = dispatcher;
         _ownsForegroundProcess = ownsForegroundProcess;
         _execute = execute;
+        _canExecute = canExecute;
         _hookProcedure = HookCallback;
     }
 
@@ -92,7 +95,8 @@ public sealed class ApplicationHotkeyService : IDisposable
             GetCurrentModifiers(),
             inputMessage == HotkeyInputMessage.KeyUp ||
                 IsOwnedForegroundWindow(),
-            (data.Flags & (LlkhfInjected | LlkhfLowerIlInjected)) != 0);
+            (data.Flags & (LlkhfInjected | LlkhfLowerIlInjected)) != 0,
+            _canExecute);
         if (result.Action is HotkeyAction action)
         {
             _ = _dispatcher.BeginInvoke(() => _execute(action));

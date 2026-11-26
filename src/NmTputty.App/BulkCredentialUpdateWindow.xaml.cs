@@ -1,6 +1,7 @@
 using System.Windows;
 using NmTputty.App.Services;
 using NmTputty.Core.Security;
+using NmTputty.Core.Services;
 
 namespace NmTputty.App;
 
@@ -26,8 +27,8 @@ public partial class BulkCredentialUpdateWindow : Window
             ? "1 server"
             : $"{targetNames.Count} servers";
         ApplyButton.Content = targetNames.Count == 1
-            ? "Store for 1 server"
-            : $"Store for {targetNames.Count} servers";
+            ? "Update 1 server"
+            : $"Update {targetNames.Count} servers";
         CredentialProviderDescriptionText.Text =
             CredentialProviderPresentation.CreateBulkUpdateDescription(
                 credentialProvider);
@@ -39,11 +40,18 @@ public partial class BulkCredentialUpdateWindow : Window
     }
 
     public CredentialLease? Credential { get; private set; }
+    public string? Username { get; private set; }
 
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
         using var secureCredential = CredentialPasswordBox.SecurePassword;
-        if (secureCredential.Length == 0)
+        if (UpdateUsernameCheck.IsChecked != true && UpdateCredentialCheck.IsChecked != true)
+        {
+            AppMessageBox.Show(this, "Choose a username or password update.", "Update checked servers");
+            return;
+        }
+
+        if (UpdateCredentialCheck.IsChecked == true && secureCredential.Length == 0)
         {
             AppMessageBox.Show(
                 this,
@@ -55,9 +63,20 @@ public partial class BulkCredentialUpdateWindow : Window
             return;
         }
 
+        var replacementUsername = UsernameText.Text.Trim();
+        if (UpdateUsernameCheck.IsChecked == true &&
+            (replacementUsername.Length > JsonWorkspaceStore.MaximumConnectionFieldCharacters || replacementUsername.Any(char.IsControl)))
+        {
+            AppMessageBox.Show(this, "The username cannot contain control characters or exceed 4,096 characters.", "Update checked servers");
+            UsernameText.Focus();
+            return;
+        }
+
         try
         {
-            Credential = SecurePasswordLeaseFactory.Create(secureCredential);
+            Credential = UpdateCredentialCheck.IsChecked == true
+                ? SecurePasswordLeaseFactory.Create(secureCredential) : null;
+            Username = UpdateUsernameCheck.IsChecked == true ? replacementUsername : null;
         }
         finally
         {

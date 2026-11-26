@@ -16,13 +16,16 @@ public partial class SendScriptWindow : Window
     private readonly TerminalScriptCompiler _compiler;
     private readonly TerminalScriptFileService _scriptFiles = new();
     private CancellationTokenSource? _cancellation;
+    private readonly Func<IReadOnlyDictionary<TerminalSessionViewModel, bool>, Task<bool>>? _persistTargets;
+    private bool _selectingTargets;
 
     public SendScriptWindow(
         IReadOnlyCollection<TerminalSessionViewModel> sessions,
         ITerminalAutomationSink sink,
         Func<TerminalSessionViewModel, bool, Task<bool>>
             persistBroadcastSelection,
-        TerminalScriptCompiler compiler)
+        TerminalScriptCompiler compiler,
+        Func<IReadOnlyDictionary<TerminalSessionViewModel, bool>, Task<bool>>? persistTargets = null)
     {
         InitializeComponent();
         _sessions = sessions ??
@@ -34,13 +37,14 @@ public partial class SendScriptWindow : Window
         _compiler = compiler ??
             throw new ArgumentNullException(nameof(compiler));
         SessionsList.ItemsSource = sessions;
+        _persistTargets = persistTargets;
     }
 
     private async void BroadcastSelection_Changed(
         object sender,
         RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.CheckBox
+        if (_selectingTargets || sender is not System.Windows.Controls.CheckBox
             {
                 DataContext: TerminalSessionViewModel session
             } checkBox)
@@ -76,6 +80,70 @@ public partial class SendScriptWindow : Window
         finally
         {
             checkBox.IsEnabled = true;
+        }
+    }
+
+    private async void SelectTargets_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectingTargets || _cancellation is not null || sender is not System.Windows.Controls.Button button)
+        {
+            return;
+        }
+
+        var selection = _sessions.ToArray().ToDictionary(session => session,
+            session => button.Tag as string == "all" ||
+                (button.Tag as string == "invert" && !session.IncludeInBroadcast));
+        _selectingTargets = true;
+        StatusText.Text = "Saving script targets…";
+        TargetSelectionButtons.IsEnabled = false;
+        SessionsList.IsEnabled = false;
+        SendButton.IsEnabled = false;
+        try
+        {
+            var saved = true;
+            if (_persistTargets is not null)
+            {
+                saved = await _persistTargets(selection);
+            }
+            else
+            {
+                foreach (var (session, include) in selection)
+                {
+                    if (!await _persistBroadcastSelection(session, include))
+                    {
+                        saved = false;
+                        break;
+                    }
+                }
+            }
+
+            StatusText.Text = saved ? "Script targets saved." : "Script targets were not saved.";
+        }
+        catch (Exception exception)
+        {
+            AppMessageBox.Show(this, exception.Message, "Could not save script targets",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _selectingTargets = false;
+            TargetSelectionButtons.IsEnabled = true;
+            SessionsList.IsEnabled = true;
+            SendButton.IsEnabled = true;
+        }
+    }
+
+    private void Commands_Click(object sender, RoutedEventArgs e)
+    {
+        var reference = new ScriptReferenceWindow { Owner = this };
+        if (reference.ShowDialog() == true && reference.SelectedSyntax is { } syntax)
+        {
+            var prefix = ScriptText.SelectionStart > 0 &&
+                ScriptText.Text[ScriptText.SelectionStart - 1] is not ('\r' or '\n')
+                    ? Environment.NewLine : string.Empty;
+            ScriptText.SelectedText = prefix + syntax + Environment.NewLine;
+            ScriptText.CaretIndex = ScriptText.SelectionStart + ScriptText.SelectionLength;
+            ScriptText.Focus();
         }
     }
 
@@ -163,7 +231,7 @@ public partial class SendScriptWindow : Window
         var targets = _sessions
             .Where(session => session.IncludeInBroadcast && session.Host.IsAttached)
             .ToArray();
-        if (targets.Length == 0)
+        if (_selectingTargets || _cancellation is not null || targets.Length == 0)
         {
             AppMessageBox.Show(
                 this,
@@ -191,6 +259,8 @@ public partial class SendScriptWindow : Window
         CancelSendButton.IsEnabled = true;
         LoadButton.IsEnabled = false;
         SaveButton.IsEnabled = false;
+        TargetSelectionButtons.IsEnabled = false;
+        SessionsList.IsEnabled = false;
         try
         {
             StatusText.Text =
@@ -240,6 +310,8 @@ public partial class SendScriptWindow : Window
             CancelSendButton.IsEnabled = false;
             LoadButton.IsEnabled = true;
             SaveButton.IsEnabled = true;
+            TargetSelectionButtons.IsEnabled = true;
+            SessionsList.IsEnabled = true;
         }
     }
 

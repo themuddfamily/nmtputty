@@ -35,6 +35,14 @@
                 BorderThickness="1"
                 CornerRadius="5">
             <DockPanel>
+                <WrapPanel x:Name="TargetSelectionButtons" DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="All" Tag="all" Margin="0,0,5,0" Click="SelectTargets_Click"
+                            AutomationProperties.Name="Select all script targets" />
+                    <Button Content="None" Tag="none" Margin="0,0,5,0" Click="SelectTargets_Click"
+                            AutomationProperties.Name="Select no script targets" />
+                    <Button Content="Invert" Tag="invert" Click="SelectTargets_Click"
+                            AutomationProperties.Name="Invert script targets" />
+                </WrapPanel>
                 <TextBlock DockPanel.Dock="Top"
                            Margin="2,0,0,8"
                            FontWeight="SemiBold"
@@ -88,6 +96,8 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
+                <Button Content="Commands…" Margin="0,0,8,0" Click="Commands_Click"
+                        AutomationProperties.Name="Script commands and keys" />
                 <Button x:Name="LoadButton"
                         AutomationProperties.AutomationId="SendScriptLoadButton"
                         Width="80"

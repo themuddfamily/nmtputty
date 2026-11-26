@@ -36,6 +36,8 @@ public sealed class ConnectionProfile
 
     public string StartupScript { get; set; } = string.Empty;
 
+    public double StartupScriptDelaySeconds { get; set; }
+
     public bool AutoLoginEnabled { get; set; }
 
     public double AutoLoginDelaySeconds { get; set; } =
@@ -44,6 +46,9 @@ public sealed class ConnectionProfile
     public bool AutoReconnect { get; set; }
 
     public bool IncludeInBatch { get; set; } = true;
+
+    public static double NormalizeStartupScriptDelaySeconds(double value) =>
+        double.IsFinite(value) ? Math.Clamp(value, 0, MaximumAutoLoginDelaySeconds) : 0;
 
     public static double NormalizeAutoLoginDelaySeconds(double value)
     {
@@ -80,6 +85,7 @@ public sealed class ConnectionProfile
         target.PuttySessionName = PuttySessionName;
         target.ExtraArguments = ExtraArguments;
         target.StartupScript = StartupScript;
+        target.StartupScriptDelaySeconds = StartupScriptDelaySeconds;
         target.AutoLoginEnabled = AutoLoginEnabled;
         target.AutoLoginDelaySeconds = AutoLoginDelaySeconds;
         target.AutoReconnect = AutoReconnect;

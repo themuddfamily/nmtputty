@@ -8,6 +8,12 @@ public enum SidebarPlacement
     Right,
 }
 
+public enum SessionTabPlacement
+{
+    Top,
+    Bottom,
+}
+
 public enum SessionTreeSortPreference
 {
     Manual,
@@ -49,7 +55,13 @@ public sealed record ShellPreferences
 
     public double SidebarWidth { get; init; } = 320;
 
+    public ToolPanePreferences? ServerToolPane { get; init; }
+
+    public ToolPanePreferences SessionsToolPane { get; init; } = new() { IsVisible = false };
+
     public bool ShowTabCloseButtons { get; init; } = true;
+
+    public SessionTabPlacement TabPlacement { get; init; }
 
     public bool ConfirmQuitWithOpenSessions { get; init; } = true;
 

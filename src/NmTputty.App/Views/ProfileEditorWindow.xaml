@@ -81,12 +81,15 @@
                 </ComboBox>
 
                 <Label Grid.Row="3" Content="PuTTY session" />
-                <TextBox x:Name="PuttySessionText" Grid.Row="3" Grid.Column="1" Margin="0,2,0,6"
-                         MaxLength="4096"
-                         AutomationProperties.AutomationId="ProfilePuttySessionTextBox"
-                         AutomationProperties.Name="PuTTY session"
-                         ToolTip="Optional saved PuTTY configuration name"
-                         TextChanged="Field_Changed" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,2,0,6">
+                    <ComboBox x:Name="PuttySessionText" IsEditable="True" DisplayMemberPath="SavedSessionName"
+                              AutomationProperties.AutomationId="ProfilePuttySessionTextBox"
+                              AutomationProperties.Name="PuTTY session"
+                              ToolTip="Choose a saved configuration or type its name"
+                              SelectionChanged="SavedSession_Changed" KeyUp="Field_Changed" />
+                    <TextBlock x:Name="SavedSessionSummary" TextWrapping="Wrap" Margin="0,5,0,0"
+                               Foreground="{DynamicResource MutedTextBrush}" />
+                </StackPanel>
 
                 <Label Grid.Row="4" Content="Terminal backend" />
                 <views:TerminalBackendPicker x:Name="BackendPicker"
@@ -125,11 +128,24 @@
                 </Grid>
 
                 <Label Grid.Row="7" Content="Username" />
-                <TextBox x:Name="UsernameText" Grid.Row="7" Grid.Column="1" Margin="0,2,0,6"
+                <StackPanel Grid.Row="7" Grid.Column="1" Margin="0,2,0,6">
+                <TextBox x:Name="UsernameText"
                          MaxLength="4096"
                          AutomationProperties.AutomationId="ProfileUsernameTextBox"
                          AutomationProperties.Name="Username"
                          TextChanged="Field_Changed" />
+                    <ComboBox x:Name="CredentialChangeCombo" Margin="0,8,0,5" SelectedIndex="0"
+                              AutomationProperties.Name="Stored credential change" SelectionChanged="CredentialChange_Changed">
+                        <ComboBoxItem Content="Keep the stored credential" Tag="Retain" />
+                        <ComboBoxItem Content="Replace the stored credential" Tag="Replace" />
+                        <ComboBoxItem Content="Forget the stored credential" Tag="Forget" />
+                    </ComboBox>
+                    <PasswordBox x:Name="CredentialPasswordBox" IsEnabled="False"
+                                 AutomationProperties.Name="Replacement stored password or token" />
+                    <TextBlock Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedTextBrush}"
+                               Text="Credential changes are applied with Save. Existing secrets are never displayed here." />
+                </StackPanel>
 
                 <Label Grid.Row="8" Content="Extra arguments" />
                 <TextBox x:Name="ArgumentsText" Grid.Row="8" Grid.Column="1" Margin="0,2,0,6"
@@ -156,7 +172,14 @@
                            FontWeight="SemiBold"
                            Text="Automation" />
 
-                <Label Grid.Row="11" VerticalAlignment="Top" Content="Startup script" />
+                <StackPanel Grid.Row="11" VerticalAlignment="Top">
+                    <Label Content="Startup script" />
+                    <TextBlock Margin="0,8,0,4" Text="Delay (seconds)" />
+                    <TextBox x:Name="StartupScriptDelayText" Width="90" HorizontalAlignment="Left"
+                             AutomationProperties.Name="Startup script delay in seconds"
+                             AutomationProperties.AutomationId="ProfileStartupScriptDelayTextBox"
+                             ToolTip="Wait after automatic login, or after connecting when automatic login is off" />
+                </StackPanel>
                 <TextBox x:Name="StartupScriptText"
                          Grid.Row="11"
                          Grid.Column="1"

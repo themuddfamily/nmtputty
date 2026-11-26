@@ -9,6 +9,7 @@ internal static class TerminalScriptCompilerScenarios
         ("Terminal script preserves a missing final line ending", PreservesMissingFinalEnding),
         ("Terminal script preserves blank and trailing lines", PreservesBlankLines),
         ("Terminal script compiles delays and named keys", CompilesInternalCommands),
+        ("Control macros preserve exact control bytes and quick-send semantics", CompilesControlMacros),
         ("Terminal script accepts CR LF and CRLF endings", AcceptsLineEndingForms),
         ("Terminal script rejects invalid commands and bounds", RejectsInvalidInput),
         ("Terminal script text diagnostics are redacted", RedactsTextDiagnostics),
@@ -75,6 +76,43 @@ internal static class TerminalScriptCompilerScenarios
         Equal("c", Text(plan.Steps[4]));
         Equal(TerminalAutomationKey.Enter, Key(plan.Steps[5]));
         Equal("d", Text(plan.Steps[6]));
+    }
+
+    private static void CompilesControlMacros()
+    {
+        var compiler = new TerminalScriptCompiler();
+        for (var index = 0; index < 26; index++)
+        {
+            var name = "Ctrl+" + (char)('A' + index);
+            var plan = compiler.Compile("_KEY:" + name);
+            var key = Key(plan.Steps.Single());
+            Equal(name, TerminalAutomationKeys.DisplayName(key));
+            True(TerminalAutomationKeys.TryGetControlCharacter(key, out var value));
+            Equal((char)(index + 1), value);
+            Equal(key, Key(QuickSendPlan.Create(name, compiler).Steps.Single()));
+        }
+
+        foreach (var (name, value) in new[]
+        {
+            ("Ctrl+Space", 0), ("Ctrl+[", 27), ("Ctrl+\\", 28),
+            ("Ctrl+]", 29), ("Ctrl+^", 30), ("Ctrl+_", 31),
+        })
+        {
+            var key = Key(compiler.Compile("_KEY:" + name).Steps.Single());
+            True(TerminalAutomationKeys.TryGetControlCharacter(key, out var actual));
+            Equal((char)value, actual);
+        }
+
+        True(!TerminalAutomationKeys.TryParse("999", out _));
+        True(!TerminalAutomationKeys.TryParse("0", out _));
+        True(!TerminalAutomationKeys.TryParse("Ctrl+Alt+Delete", out _));
+        True(!TerminalAutomationKeys.TryParse("Enter,Escape", out _));
+        True(Throws<ArgumentException>(() => QuickSendPlan.Create("first\nsecond", compiler)));
+        Equal(2, QuickSendPlan.Create("_command", compiler).Steps.Count);
+        var command = QuickSendPlan.Create("printf hello", compiler);
+        Equal("printf hello", Text(command.Steps[0]));
+        Equal(TerminalAutomationKey.Enter, Key(command.Steps[1]));
+        Equal(TimeSpan.FromSeconds(1), Delay(QuickSendPlan.Create("_SLEEP:1000", compiler).Steps.Single()));
     }
 
     private static void RejectsInvalidInput()

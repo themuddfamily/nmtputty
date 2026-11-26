@@ -6,7 +6,8 @@ public static class HotkeyDefaults
 {
     public static Dictionary<HotkeyAction, string> Create()
     {
-        return new Dictionary<HotkeyAction, string>
+        var defaults = Enum.GetValues<HotkeyAction>().ToDictionary(action => action, _ => string.Empty);
+        foreach (var (action, gesture) in new Dictionary<HotkeyAction, string>
         {
             [HotkeyAction.CommandPalette] = "Ctrl+Shift+P",
             [HotkeyAction.NextSession] = "Ctrl+Tab",
@@ -19,7 +20,11 @@ public static class HotkeyDefaults
             [HotkeyAction.ToggleServerTree] = "Ctrl+B",
             [HotkeyAction.SendScript] = "Ctrl+Shift+S",
             [HotkeyAction.DuplicateSession] = "Ctrl+Shift+D",
-            [HotkeyAction.ConnectChecked] = "Ctrl+Enter"
-        };
+            [HotkeyAction.ConnectChecked] = "Ctrl+Enter",
+            [HotkeyAction.TerminalMenu] = "Apps",
+            [HotkeyAction.NewServer] = "Ctrl+N",
+            [HotkeyAction.ServerProperties] = "F2"
+        }) defaults[action] = gesture;
+        return defaults;
     }
 }

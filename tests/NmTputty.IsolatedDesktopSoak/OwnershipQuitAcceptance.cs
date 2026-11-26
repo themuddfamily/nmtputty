@@ -250,7 +250,7 @@ internal static partial class Program
             snapshot =>
                 snapshot.Root == mainWindow &&
                 snapshot.Parent != IntPtr.Zero &&
-                (snapshot.Style & NativeMethods.WsChild) != 0,
+                (snapshot.Style & NativeMethods.WsChild) == 0,
             LaunchTimeout,
             "The external PuTTY window was not attached.");
         evidence.FirstAttachedWindow =
@@ -309,7 +309,7 @@ internal static partial class Program
             externalWindow.Handle,
             snapshot =>
                 snapshot.Root == mainWindow &&
-                (snapshot.Style & NativeMethods.WsChild) != 0,
+                (snapshot.Style & NativeMethods.WsChild) == 0,
             LaunchTimeout,
             "The explicitly detached terminal could not be reattached.");
         await SendSelectedEnterAsync(
@@ -352,7 +352,7 @@ internal static partial class Program
             externalWindow.Handle,
             snapshot =>
                 snapshot.Root == mainWindow &&
-                (snapshot.Style & NativeMethods.WsChild) != 0,
+                (snapshot.Style & NativeMethods.WsChild) == 0,
             LaunchTimeout,
             "Cancelling external tab close changed its native ownership.");
         evidence.ExternalCloseCancelPreservedSession = true;
@@ -399,7 +399,7 @@ internal static partial class Program
             externalWindow.Handle,
             snapshot =>
                 snapshot.Root == mainWindow &&
-                (snapshot.Style & NativeMethods.WsChild) != 0,
+                (snapshot.Style & NativeMethods.WsChild) == 0,
             LaunchTimeout,
             "The externally closed tab could not be reattached.");
 
@@ -505,7 +505,7 @@ internal static partial class Program
             externalWindow.Handle,
             snapshot =>
                 snapshot.Root == mainWindow &&
-                (snapshot.Style & NativeMethods.WsChild) != 0,
+                (snapshot.Style & NativeMethods.WsChild) == 0,
             LaunchTimeout,
             "Cancelling quit detached the external terminal.");
         evidence.QuitCancelPreservedAllSessions = true;

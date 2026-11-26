@@ -1,4 +1,5 @@
 using NmTputty.Core.Security;
+using NmTputty.Core.Models;
 
 namespace NmTputty.Core.Tests;
 
@@ -17,6 +18,8 @@ internal static class CredentialBulkUpdateScenarios
         ("Bulk credential update rolls back cancellation", RollsBackCancellation),
         ("Bulk credential update reports rollback failures", ReportsRollbackFailure),
         ("Bulk credential update validates bounded unique targets", ValidatesTargets),
+        ("Profile credentials restore after failed profile saves", RestoresProfileCredential),
+        ("Bulk usernames and credentials recover together", UpdatesAndRestoresUsernames),
     ];
 
     public static void RunAll()
@@ -25,6 +28,63 @@ internal static class CredentialBulkUpdateScenarios
         {
             test();
         }
+    }
+
+    private static void RestoresProfileCredential()
+    {
+        var vault = new FakeCredentialVault(new Dictionary<Guid, string?> { [FirstProfileId] = "previous" });
+        var service = new ProfileCredentialCommitService(vault);
+        using var replacement = new CredentialLease("new-canary".AsSpan());
+        var result = service.CommitAsync(FirstProfileId, ProfileCredentialChange.Replace, replacement,
+            () => Task.FromResult(false)).GetAwaiter().GetResult();
+        Equal(ProfileCredentialCommitOutcome.SaveFailed, result);
+        Equal("previous", vault.ReadSecret(FirstProfileId));
+        True(vault.RetrievedLeases.All(lease => lease.IsDisposed));
+        result = service.CommitAsync(FirstProfileId, ProfileCredentialChange.Forget, null,
+            () => throw new InvalidOperationException("Synthetic save failure")).GetAwaiter().GetResult();
+        Equal(ProfileCredentialCommitOutcome.SaveFailed, result);
+        Equal("previous", vault.ReadSecret(FirstProfileId));
+        result = service.CommitAsync(FirstProfileId, ProfileCredentialChange.Replace, replacement,
+            () => Task.FromResult(true)).GetAwaiter().GetResult();
+        Equal(ProfileCredentialCommitOutcome.Completed, result);
+        Equal("new-canary", vault.ReadSecret(FirstProfileId));
+        True(!replacement.IsDisposed);
+    }
+
+    private static void UpdatesAndRestoresUsernames()
+    {
+        var profiles = new[]
+        {
+            new ConnectionProfile { Id = FirstProfileId, Username = "alpha" },
+            new ConnectionProfile { Id = SecondProfileId, Username = "beta" },
+        };
+        var vault = new FakeCredentialVault(new Dictionary<Guid, string?>
+        {
+            [FirstProfileId] = "first-canary",
+            [SecondProfileId] = "second-canary",
+        })
+        { StoreFailureCallNumbers = [2], MutateBeforeStoreFailure = true };
+        using var replacement = new CredentialLease("new-canary".AsSpan());
+        var saves = new List<string>();
+        var result = new ProfileBulkUpdateService(vault).ApplyAsync(profiles, "new-user", replacement, () =>
+        {
+            saves.Add(string.Join(",", profiles.Select(profile => profile.Username)));
+            return Task.FromResult(true);
+        }).GetAwaiter().GetResult();
+        Equal(ProfileBulkUpdateOutcome.CredentialFailed, result.Outcome);
+        Equal("new-user,new-user|alpha,beta", string.Join("|", saves));
+        Equal("alpha", profiles[0].Username);
+        Equal("beta", profiles[1].Username);
+        Equal("first-canary", vault.ReadSecret(FirstProfileId));
+        Equal("second-canary", vault.ReadSecret(SecondProfileId));
+        result = new ProfileBulkUpdateService(vault).ApplyAsync(profiles, string.Empty, null,
+            () => Task.FromResult(true)).GetAwaiter().GetResult();
+        Equal(ProfileBulkUpdateOutcome.Completed, result.Outcome);
+        True(profiles.All(profile => profile.Username == string.Empty));
+        result = new ProfileBulkUpdateService(vault).ApplyAsync(profiles, "must-rollback", null,
+            () => Task.FromResult(false)).GetAwaiter().GetResult();
+        Equal(ProfileBulkUpdateOutcome.SaveFailed, result.Outcome);
+        True(profiles.All(profile => profile.Username == string.Empty));
     }
 
     private static void ReplacesAll()

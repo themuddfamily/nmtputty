@@ -1,0 +1,108 @@
+Requested feature delivery — all 22 implemented and verified
+
+Request: pasted-text-1.txt attached 24 October 2026.
+Scope: audit items 2–23 (22 requirements). Original script syntax, XML
+interchange, portable vaults and capacity changes are outside this request.
+
+2. Named Ctrl macros: Ctrl+A–Z plus Space, [, backslash, ], ^ and _.
+   Compiler, exact WM_IME_CHAR adapter oracles and real PuTTY byte transcripts
+   cover all 32 control bytes. Quick Send and the command reference list them.
+3. Editable Quick Send and Send to all: selected/all text, named keys, script
+   directives and cancellation. Isolated PuTTY transcripts prove delivery.
+4. Script-target All / None / Invert: atomic single-save mutation, rollback and
+   native button checks with disk reloads after each selection change.
+5. Independent startup-script delay: finite 0–300 seconds, migrated/copied/
+   persisted separately from login delay. Native timing for a 2.5-second delay
+   observed 2.756 seconds after connection; profile CRUD/restart preserves it.
+6. Bulk usernames: independent username and credential choices, including
+   clearing usernames. Private-desktop modal saves and joint persistence/vault
+   failure recovery checks pass. Control characters are rejected in the dialog.
+7. Saved PuTTY-session dropdown: editable, backend-filtered saved configurations,
+   endpoint preview and Default Settings retaining a manual endpoint. View and
+   native editor accessibility checks pass.
+8. Credentials in Server Properties: Keep / Replace / Forget without retrieving
+   the old secret into the UI. Private-desktop modal acceptance, entry clearing,
+   and vault/profile rollback checks pass using disposable credentials.
+9. Recent connections and persistent Start page: bounded, deduplicated history
+   excludes usernames, arguments, scripts and secrets. Start remains available
+   with live sessions, with recent entries, counts, guide, FAQ and update actions.
+   Core and native Start/return checks pass.
+10. Open-session search: live title/host/status filtering and session switching,
+    including after floating and docking the session pane. Native checks pass.
+11. Tool panes: Servers and Open sessions support pin, auto-hide, float and
+    docking controls. Native checks cover pin/auto-hide, bottom/left docking,
+    floating, reparenting and persistence. Servers retain left/right docking.
+12. Top/bottom tabs: appearance preference, migration/round trip and WPF grid
+    placement checks pass.
+13. Independent layout/session saving: Settings modal saves preserve independent
+    switches. Persistence tests prove sessions survive disabled layout saving,
+    and saving a layout-free snapshot does not mutate live geometry.
+14. Ctrl-drag duplication: tree/tab drags accept Copy; tab copies can be ordered
+    or docked. Routed WPF Ctrl-drop tests, independent-ID copying, session-order
+    checks and atomic failure rollback cover the implementation.
+15. Tree highlights: Ctrl selection/deselection, Shift ranges, Ctrl+A and
+    Ctrl+Space, with connect/copy/duplicate/delete scope. Highlighted explicit
+    connections can override batch exclusion without changing checked/folder
+    batch behavior. WPF and Core checks pass.
+16. Multi-attach: native checks select two orphan rows together, embed the same
+    HWNDs/PIDs, then prove both processes and original styles survive NMT exit.
+17. More remappable commands: 33 actions total, including add/remove/connect,
+    properties, import/export, bulk updates, pane/toolbar toggles, attach/detach,
+    rename, Quick Send, Start and Help. Existing assignments are preserved;
+    native remap/restart checks and parser/router/view tests pass.
+18. Focus toggle: Ctrl+` toggles app/terminal focus and remembers an application
+    control. Native checks prove return to search and back to the same PuTTY
+    HWND, before and after restarting with a remapped binding.
+19. Apps/WinMenu and integrated menus: terminal-only Apps routing preserves
+    application text-control menus. Native PuTTY commands and wrapper actions
+    share one menu; duplicate/restart/close route through wrapper ownership.
+    Actions retain their original target even if selection changes. Native
+    menu inspection, temporary-item cleanup, focus and ownership checks pass.
+20. Initial import: a fresh workspace imports PuTTY configurations with no
+    automatic terminal launches or credential/script import. Native checks
+    prove stable IDs and no automatic reimport into an existing workspace.
+21. Global fixed reconnect: finite interval controls, bounded retries and live
+    policy updates. Core checks prove exact fixed delays; native checks exhaust
+    retries and recover manually with profile-level reconnect switched off.
+22. Update check: Help/Start actions, bounded cancellable GitHub release request,
+    safe release links and readable current/available/missing/rate-limit/error
+    results. Fake-HTTP cases and native dialog checks pass.
+23. Help and script reference: in-app guide/FAQ and external documentation links,
+    all supported directives/keys and insertion into Send Script. Native guide,
+    FAQ/update dialogs and command insertion checks pass.
+
+Validation
+- Release build: zero warnings/errors.
+- Core: 30 scenario groups plus 32 named checks.
+- Windows adapters: all checks pass, including modal view saves on a private
+  desktop in a child process; the parent verifies desktop cleanup.
+- Native evidence: feature-acceptance-20261024-* below
+  C:\Users\themu\AppData\Local\nmtputty-build.
+  S covers focus/remapping/restart and profile CRUD.
+  X covers timed startup delivery, macros, Quick Send/cancellation, target
+  buttons, command insertion, Start/search/docking, integrated menus, multi-
+  attach, initial import and global retry exhaustion/recovery.
+  AB adds guide/FAQ/update dialogs and repeats profile CRUD.
+  feature-acceptance-20261024-final passed the combined focus/remap/restart,
+  profile CRUD, automation, multi-attach, initial import, help/update and global
+  retry cases. It used the final package, completed all eight loopback clients,
+  exited its fixtures cleanly and closed its desktop without switching desktops.
+- Atomic-save regression: concurrent readers/writers pass with snapshot
+  sharing, File.Replace and bounded retries for brief rename/share conflicts.
+
+Verification limits: no physical input is injected and the user's desktop is
+never switched. Ctrl-drop is exercised as a routed WPF event. The full direct
+key-dropdown UIA matrix is not the native byte oracle; all 32 Ctrl bytes are
+proved through Send Script, with Quick Send also exercising named Ctrl+C.
+Help links are validated in code; browser navigation is left to the user.
+
+Toolchain: private SDK 9.0.316 in
+C:\Users\themu\AppData\Local\nmtputty-build\dotnet-9.0.316.
+global.json and the system SDK/PATH are unchanged.
+
+Portable preview:
+C:\Users\themu\AppData\Local\nmtputty-build\nmtputty-feature-preview-20261024.zip
+Archive SHA256:
+C9320A44E6E76B0FE3CD54D54A349C8FACB09483C03F2DD541F964859C81DB9F
+Executable SHA256 (verified equal inside the ZIP and in the tested package):
+EB17F8AFDD9571B00AFD34E9D107B66C001078A9CF6111BDBA49C84C38359E38

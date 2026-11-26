@@ -29,6 +29,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Workspace schema 3 selects and repairs the active session", TestWorkspaceSchema3MigrationAsync),
     ("Workspace schema 4 defaults script broadcast targets safely", TestWorkspaceSchema4MigrationAsync),
     ("Workspace schema 5-8 migrations default new metadata safely", TestWorkspaceSchema5MigrationAsync),
+    ("Workspace schema 9 migrates feature preferences safely", TestWorkspaceSchema9MigrationAsync),
+    ("Layout saving is independent of restored sessions and live layout", TestIndependentLayoutSaveAsync),
     ("Workspace store backs up and quarantines corrupt data", TestWorkspaceRecoveryAsync),
     ("Workspace store rejects unknown same-schema fields", TestWorkspaceUnknownFieldsAsync),
     ("Workspace store repairs unsafe hotkeys", TestWorkspaceHotkeysAsync),
@@ -45,6 +47,7 @@ var tests = new (string Name, Func<Task> Run)[]
 var failures = new List<string>();
 var scenarioGroups = new (string Name, Action Run)[]
 {
+    ("Requested shell features", NmTputty.Core.Tests.FeatureDeliveryScenarios.RunAll),
     ("Terminal lifecycle machine", NmTputty.Core.Tests.TerminalLifecycleMachineScenarios.RunAll),
     ("Terminal lifecycle coordinator", NmTputty.Core.Tests.TerminalLifecycleCoordinatorScenarios.RunAll),
     ("Application quit planner", NmTputty.Core.Tests.ApplicationQuitPlannerScenarios.RunAll),
@@ -359,6 +362,7 @@ static Task TestConnectionProfileCopyAsync()
         StartupScript = "whoami",
         AutoLoginEnabled = true,
         AutoLoginDelaySeconds = 2.5,
+        StartupScriptDelaySeconds = 4.25,
         AutoReconnect = true,
         IncludeInBatch = false,
     };
@@ -512,6 +516,7 @@ static async Task TestWorkspaceStoreAsync()
             Protocol = ConnectionProtocol.Ssh,
             AutoLoginEnabled = true,
             AutoLoginDelaySeconds = 2.5,
+            StartupScriptDelaySeconds = 4.25,
             IncludeInBatch = false
         };
         expected.Profiles.Add(profile);
@@ -577,6 +582,8 @@ static async Task TestWorkspaceStoreAsync()
             actual.Profiles[0].AutoLoginEnabled &&
             actual.Profiles[0].AutoLoginDelaySeconds == 2.5,
             "Profile automatic-login preferences changed.");
+        True(actual.Profiles[0].StartupScriptDelaySeconds == 4.25,
+            "Independent startup script delay did not round-trip.");
         True(
             actual.PendingCredentialDeletionProfileIds.SequenceEqual(
                 [pendingCredentialDeletion]),
@@ -1135,6 +1142,78 @@ static async Task TestWorkspaceUnknownFieldsAsync()
         {
             // Expected.
         }
+    }
+}
+
+static async Task TestWorkspaceSchema9MigrationAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "nmtputty-tests", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(root, "workspace.json");
+    try
+    {
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(path,
+            """{"schemaVersion":9,"profiles":[{"name":"Legacy","host":"legacy.example","startupScript":"echo legacy"}]}""");
+        var store = new JsonWorkspaceStore(path);
+        var migrated = await store.LoadAsync();
+        True(migrated.SchemaVersion == WorkspaceDocument.CurrentSchemaVersion, "Schema 9 did not migrate.");
+        True(migrated.Profiles.Single().StartupScriptDelaySeconds == 0 &&
+            migrated.Profiles.Single().StartupScript == "echo legacy", "Migration changed legacy startup timing/text.");
+        True(!migrated.Settings.GlobalAutoReconnect && migrated.Settings.GlobalReconnectIntervalSeconds == 30,
+            "Migration enabled global reconnect unexpectedly.");
+        True(migrated.Settings.SaveProgramLayout && migrated.ShellPreferences.TabPlacement == SessionTabPlacement.Top,
+            "Migration changed the default layout-saving or tab-placement choices.");
+        migrated.Profiles.Single().StartupScriptDelaySeconds = 1.75;
+        migrated.Settings.GlobalAutoReconnect = true;
+        migrated.Settings.GlobalReconnectIntervalSeconds = 75;
+        migrated.ShellPreferences = migrated.ShellPreferences with { TabPlacement = SessionTabPlacement.Bottom };
+        await store.SaveAsync(migrated);
+        var restored = await store.LoadAsync();
+        True(restored.Profiles.Single().StartupScriptDelaySeconds == 1.75 && restored.Settings.GlobalAutoReconnect &&
+            restored.Settings.GlobalReconnectIntervalSeconds == 75, "Feature settings did not survive a schema-10 round trip.");
+        True(restored.ShellPreferences.TabPlacement == SessionTabPlacement.Bottom, "Bottom tabs were not persisted.");
+    }
+    finally
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+}
+
+static async Task TestIndependentLayoutSaveAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "nmtputty-tests", Guid.NewGuid().ToString("N"));
+    try
+    {
+        var document = new WorkspaceDocument();
+        var profile = new ConnectionProfile { Host = "layout.example" };
+        document.Profiles.Add(profile);
+        var session = new OpenSessionState { ProfileId = profile.Id, Title = "Layout" };
+        document.OpenSessions.Add(session);
+        document.Settings.RestoreOpenSessions = true;
+        document.Settings.SaveProgramLayout = false;
+        document.Settings.TerminalLayout = TerminalLayoutMode.Rows;
+        document.Settings.WindowWidth = 1500;
+        document.Settings.WindowLeft = 700;
+        document.DockLayout = TerminalDockLayoutNode.Leaf(session.Id);
+        var liveDock = document.DockLayout;
+        var store = new JsonWorkspaceStore(Path.Combine(root, "workspace.json"));
+        await store.SaveAsync(document);
+        var restored = await store.LoadAsync();
+        True(!restored.Settings.SaveProgramLayout && restored.OpenSessions.Single().Id == session.Id,
+            "Disabling layout saving lost the saved session.");
+        True(restored.Settings.TerminalLayout == TerminalLayoutMode.Single && restored.Settings.WindowLeft is null,
+            "Disabled layout saving preserved geometry.");
+        True(document.Settings.WindowWidth == 1500 && document.Settings.WindowLeft == 700 && ReferenceEquals(document.DockLayout, liveDock),
+            "Saving without layouts mutated the active workspace.");
+        document.Settings.SaveProgramLayout = true;
+        await store.SaveAsync(document);
+        restored = await store.LoadAsync();
+        True(restored.Settings.TerminalLayout == TerminalLayoutMode.Rows && restored.Settings.WindowWidth == 1500,
+            "Enabling layout saving did not persist the active layout.");
+    }
+    finally
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
     }
 }
 

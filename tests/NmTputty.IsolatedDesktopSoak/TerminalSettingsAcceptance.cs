@@ -946,7 +946,7 @@ internal static partial class Program
                 $"The native edit '{automationId}' is not writable.");
         }
 
-        valuePattern.SetValue(value);
+        RunBoundedAutomationCall(() => valuePattern.SetValue(value));
         await WaitForAutomationValueAsync(
             element,
             value,

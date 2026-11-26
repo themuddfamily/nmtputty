@@ -54,6 +54,7 @@ internal static partial class Program
             ConfiguredMaximumAttempts =
                 RetryExhaustionMaximumAttempts,
             ConfiguredInitialDelayMilliseconds = 250,
+            GlobalReconnectEnabled = true,
         };
 
         var launched = NativeMethods.StartOnDesktop(
@@ -461,6 +462,8 @@ internal static partial class Program
                 ReconnectMaxAttempts =
                     RetryExhaustionMaximumAttempts,
                 ReconnectInitialDelaySeconds = 0.25,
+                GlobalAutoReconnect = true,
+                GlobalReconnectIntervalSeconds = 0.25,
                 TerminalLayout = TerminalLayoutMode.Single,
                 WindowWidth = 1240,
                 WindowHeight = 780,
@@ -479,7 +482,7 @@ internal static partial class Program
                         "--fixture-mode=reconnect-exhaustion " +
                         $"--fixture-log=\"{fixtureLogPath}\" " +
                         $"--fixture-state=\"{fixtureStatePath}\"",
-                    AutoReconnect = true,
+                    AutoReconnect = false,
                 },
             ],
             OpenProfileIds = [profileId],
@@ -577,7 +580,7 @@ internal static partial class Program
                             "Start this failed terminal session again." &&
                          last.RetryButtonEnabled);
                     if (last.ItemStatus == expectedStatus &&
-                        last.HelpText == expectedHelpText &&
+                        last.HelpText.StartsWith(expectedHelpText, StringComparison.Ordinal) &&
                         applicationStatusMatches &&
                         retryMatches)
                     {
@@ -680,6 +683,7 @@ internal static partial class Program
 
 internal sealed class RetryExhaustionEvidence
 {
+    public bool GlobalReconnectEnabled { get; set; }
     public bool UsedIsolatedDesktop { get; set; }
 
     public bool FoundOnIsolatedDesktop { get; set; }

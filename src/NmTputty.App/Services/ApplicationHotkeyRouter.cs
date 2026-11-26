@@ -53,7 +53,8 @@ internal sealed class ApplicationHotkeyRouter
         uint virtualKey,
         HotkeyModifiers modifiers,
         bool ownsForegroundProcess,
-        bool injected)
+        bool injected,
+        Func<HotkeyAction, bool>? canExecute = null)
     {
         if (injected)
         {
@@ -72,7 +73,8 @@ internal sealed class ApplicationHotkeyRouter
             !ownsForegroundProcess ||
             !_bindings.TryGetValue(
                 new HotkeyChord(modifiers, virtualKey),
-                out var action))
+                out var action) ||
+            (canExecute is not null && !canExecute(action)))
         {
             return default;
         }
@@ -113,6 +115,7 @@ internal static class HotkeyVirtualKeyMapper
             ["OemMinus"] = 0xBD,
             ["OemPlus"] = 0xBB,
             ["Pause"] = 0x13,
+            ["Apps"] = 0x5D,
         };
 
     public static bool TryGet(string key, out uint virtualKey)

@@ -50,6 +50,7 @@ public partial class App : Application
 
             _instanceCoordinator = instanceCoordinator;
             var store = new JsonWorkspaceStore(location.FilePath);
+            var firstRun = !File.Exists(store.FilePath) && !File.Exists(store.BackupFilePath);
             var document = await LoadWorkspaceWithRecoveryAsync(store);
             if (document is null)
             {
@@ -60,7 +61,8 @@ public partial class App : Application
             var window = new MainWindow(
                 store,
                 document,
-                location.IsPortable);
+                location.IsPortable,
+                firstRun: firstRun);
             MainWindow = window;
             window.Show();
             instanceCoordinator.StartActivationListener(

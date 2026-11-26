@@ -86,6 +86,14 @@ public sealed class PuttyWindowMessenger
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (TerminalAutomationKeys.TryGetControlCharacter(key, out var controlCharacter))
+        {
+            // PuTTY accepts macro control bytes through WM_IME_CHAR. This
+            // targets one terminal and does not change global keyboard state.
+            SendMessage(WmImeChar, new IntPtr(controlCharacter), IntPtr.Zero, "control key");
+            return;
+        }
+
         if (key == TerminalAutomationKey.Escape)
         {
             // PuTTY translates ordinary virtual keys with ToUnicodeEx.

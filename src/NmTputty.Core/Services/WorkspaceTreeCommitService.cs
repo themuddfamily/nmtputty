@@ -356,6 +356,81 @@ public sealed class WorkspaceTreeCommitService
         }
     }
 
+    public async Task<IReadOnlyList<Guid>> DuplicateAsync(
+        WorkspaceDocument target, IEnumerable<Guid> selectedIds, Guid? destinationFolderId,
+        Guid? relativeItemId = null, bool insertAfter = true, bool keepParents = false,
+        CancellationToken cancellationToken = default)
+    {
+        using var transaction = await _transactions.EnterAsync(cancellationToken).ConfigureAwait(false);
+        var roots = TreeSelectionOperations.Roots(selectedIds, target.Folders, target.Profiles);
+        if (roots.Count == 0) throw new InvalidOperationException("Select a server or folder to duplicate.");
+        if (destinationFolderId is Guid destination && !target.Folders.Any(folder => folder.Id == destination))
+            throw new InvalidOperationException("The destination folder no longer exists.");
+        var previousFolders = target.Folders.ToArray();
+        var previousProfiles = target.Profiles.ToArray();
+        var previousPreferences = target.ShellPreferences;
+        var addedIds = new List<Guid>();
+        try
+        {
+            var order = _manualOrder.CaptureDisplayedOrder(target.Folders, target.Profiles, previousPreferences.TreeSort, previousPreferences.SortFoldersFirst);
+            foreach (var id in roots)
+            {
+                Guid newId;
+                Guid? parent;
+                if (previousFolders.SingleOrDefault(folder => folder.Id == id) is { } sourceFolder)
+                {
+                    var copy = _treeOperations.DuplicateFolderTree(id, previousFolders, previousProfiles);
+                    var root = copy.Folders.Single(folder => folder.ParentId == sourceFolder.ParentId);
+                    parent = keepParents ? sourceFolder.ParentId : destinationFolderId;
+                    root.ParentId = parent;
+                    root.Name = Unique(sourceFolder.Name + " copy", target.Folders.Where(folder => folder.ParentId == parent).Select(folder => folder.Name));
+                    foreach (var profile in copy.Profiles) { profile.ConnectionSourceId = null; profile.ConnectionSourceItemId = null; }
+                    target.Folders.AddRange(copy.Folders);
+                    target.Profiles.AddRange(copy.Profiles);
+                    newId = root.Id;
+                }
+                else
+                {
+                    var source = previousProfiles.Single(profile => profile.Id == id);
+                    var copy = source.Copy();
+                    copy.Id = Guid.NewGuid();
+                    parent = keepParents ? source.FolderId : destinationFolderId;
+                    copy.FolderId = parent;
+                    copy.Name = Unique(source.Name + " copy", target.Profiles.Select(profile => profile.Name));
+                    copy.AutoLoginEnabled = false;
+                    copy.ConnectionSourceId = null;
+                    copy.ConnectionSourceItemId = null;
+                    target.Profiles.Add(copy);
+                    newId = copy.Id;
+                }
+                order = _manualOrder.MoveTreeItem(target.Folders, target.Profiles, order, newId, parent,
+                    keepParents ? id : relativeItemId, keepParents || insertAfter);
+                if (!keepParents && insertAfter) relativeItemId = newId;
+                addedIds.Add(newId);
+            }
+            target.ShellPreferences = previousPreferences with { TreeSort = SessionTreeSortPreference.Manual, SortFoldersFirst = false, ManualTreeItemOrder = order };
+            ValidateTreeGraph(target.Folders, target.Profiles, "duplicated workspace");
+            JsonWorkspaceStore.ValidateBounds(target);
+            await _store.SaveAsync(target, cancellationToken).ConfigureAwait(false);
+            return addedIds;
+        }
+        catch
+        {
+            target.Folders.Clear(); target.Folders.AddRange(previousFolders);
+            target.Profiles.Clear(); target.Profiles.AddRange(previousProfiles);
+            target.ShellPreferences = previousPreferences;
+            throw;
+        }
+
+        static string Unique(string basis, IEnumerable<string> names)
+        {
+            var used = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var name = basis;
+            for (var suffix = 2; used.Contains(name); suffix++) name = $"{basis} {suffix}";
+            return name;
+        }
+    }
+
     public async Task ReorderTreeItemAsync(
         WorkspaceDocument target,
         Guid itemId,

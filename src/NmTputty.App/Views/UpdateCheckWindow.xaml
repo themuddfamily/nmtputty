@@ -1,0 +1,14 @@
+<Window x:Class="NmTputty.App.Views.UpdateCheckWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindowStyle}" Title="Check for updates"
+        Width="500" Height="240" MinWidth="380" MinHeight="220"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="ReleaseButton" Content="View release…" IsEnabled="False" Click="Release_Click" Margin="0,0,8,0" />
+            <Button Content="Close" IsCancel="True" />
+        </StackPanel>
+        <TextBlock x:Name="ResultText" Text="Checking GitHub for the latest stable release…" TextWrapping="Wrap" />
+    </DockPanel>
+</Window>

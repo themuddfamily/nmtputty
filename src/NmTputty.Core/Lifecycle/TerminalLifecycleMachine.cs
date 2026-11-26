@@ -109,15 +109,16 @@ public sealed record TerminalReconnectPolicy
                 "Reconnect attempts must be between 1 and 20.");
         }
 
+        var maximumInitialDelay = BackoffFactor == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromMinutes(1);
         if (InitialDelay < TimeSpan.FromMilliseconds(250) ||
-            InitialDelay > TimeSpan.FromMinutes(1))
+            InitialDelay > maximumInitialDelay)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(InitialDelay),
-                "Initial reconnect delay must be between 250 ms and 1 minute.");
+                "Reconnect delay must be at least 250 ms, with a maximum of 1 hour for fixed intervals or 1 minute for backoff.");
         }
 
-        if (MaximumDelay < InitialDelay || MaximumDelay > TimeSpan.FromMinutes(5))
+        if (MaximumDelay < InitialDelay || MaximumDelay > (BackoffFactor == 1 ? TimeSpan.FromHours(1) : TimeSpan.FromMinutes(5)))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(MaximumDelay),
@@ -253,8 +254,8 @@ public sealed class InvalidTerminalLifecycleTransitionException(
 public sealed class TerminalLifecycleMachine
 {
     private readonly object _gate = new();
-    private readonly TerminalReconnectPolicy _reconnectPolicy;
-    private readonly TerminalExitPolicy _exitPolicy;
+    private TerminalReconnectPolicy _reconnectPolicy;
+    private TerminalExitPolicy _exitPolicy;
     private TerminalLifecycleSnapshot _snapshot = new();
 
     public TerminalLifecycleMachine(
@@ -266,6 +267,19 @@ public sealed class TerminalLifecycleMachine
     }
 
     public event Action<TerminalLifecycleSnapshot>? Changed;
+
+    public void UpdatePolicies(TerminalReconnectPolicy policy, TerminalExitPolicy exitPolicy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        policy.Validate();
+        ArgumentNullException.ThrowIfNull(exitPolicy);
+        exitPolicy.Validate();
+        lock (_gate)
+        {
+            _reconnectPolicy = policy;
+            _exitPolicy = exitPolicy;
+        }
+    }
 
     public TerminalLifecycleSnapshot Snapshot
     {
@@ -306,7 +320,7 @@ public sealed class TerminalLifecycleMachine
 
         try
         {
-            _ = Reduce(Snapshot, lifecycleEvent, _reconnectPolicy, _exitPolicy);
+            lock (_gate) { _ = Reduce(_snapshot, lifecycleEvent, _reconnectPolicy, _exitPolicy); }
             return true;
         }
         catch (InvalidTerminalLifecycleTransitionException)
@@ -356,7 +370,10 @@ public sealed class TerminalLifecycleMachine
             throw new InvalidOperationException("The terminal is not waiting to reconnect.");
         }
 
-        return _reconnectPolicy.GetDelay(snapshot.ReconnectAttempt, jitterFactor);
+        lock (_gate)
+        {
+            return _reconnectPolicy.GetDelay(Math.Min(snapshot.ReconnectAttempt, _reconnectPolicy.MaxAttempts), jitterFactor);
+        }
     }
 
     public static TerminalLifecycleSnapshot Reduce(

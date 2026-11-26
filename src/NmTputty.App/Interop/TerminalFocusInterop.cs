@@ -5,6 +5,14 @@ namespace NmTputty.App.Interop;
 
 internal static class TerminalFocusInterop
 {
+    public static bool ProcessHasFocus(int? processId)
+    {
+        var focused = GetFocus();
+        if (focused == IntPtr.Zero || processId is not int expected) return false;
+        _ = GetWindowThreadProcessId(focused, out var actual);
+        return actual == unchecked((uint)expected);
+    }
+
     public static TerminalInputQueueAttachment Attach(
         IntPtr hostWindow,
         IntPtr terminalWindow)

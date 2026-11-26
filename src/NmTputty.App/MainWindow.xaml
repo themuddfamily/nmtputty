@@ -182,12 +182,13 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="HeaderSurface"
-                                        Property="Background"
-                                        Value="{DynamicResource SurfaceAltBrush}" />
-                                <Setter TargetName="HeaderSurface"
                                         Property="BorderBrush"
                                         Value="{DynamicResource AccentBrush}" />
                             </Trigger>
+                            <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                <Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="HeaderSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </DataTrigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="HeaderSurface"
                                         Property="BorderBrush"
@@ -347,13 +348,13 @@
             </Menu.Resources>
             <MenuItem Header="_Server"
                       AutomationProperties.AutomationId="ServerMenu">
-                <MenuItem Header="_Connect" InputGestureText="Enter" Click="Connect_Click" />
+                <MenuItem x:Name="ConnectHighlightedMenu" Header="_Connect" InputGestureText="Enter" Click="Connect_Click" />
                 <MenuItem x:Name="ConnectCheckedMenu"
                           Header="Connect _checked"
                           InputGestureText="Ctrl+Enter"
                           Click="ConnectChecked_Click" />
                 <MenuItem x:Name="SetCheckedCredentialsMenu"
-                          Header="Set credential for checked servers…"
+                          Header="Update checked servers…"
                           IsEnabled="False"
                           Click="SetCheckedCredentials_Click" />
                 <MenuItem x:Name="QuickConnectMenu"
@@ -361,13 +362,13 @@
                           InputGestureText="Ctrl+T"
                           Click="FocusQuickConnect_Click" />
                 <Separator />
-                <MenuItem Header="Add _server…"
+                <MenuItem x:Name="NewServerMenu" Header="Add _server…"
                           InputGestureText="Ctrl+N"
                           AutomationProperties.AutomationId="AddServerMenuItem"
                           AutomationProperties.Name="Add server"
                           Click="AddServer_Click" />
-                <MenuItem Header="Add _folder…" Click="AddFolder_Click" />
-                <MenuItem Header="_Edit…"
+                <MenuItem x:Name="NewFolderMenu" Header="Add _folder…" Click="AddFolder_Click" />
+                <MenuItem x:Name="EditTreeItemMenu" Header="_Edit…"
                           InputGestureText="F2"
                           AutomationProperties.AutomationId="EditTreeItemMenuItem"
                           AutomationProperties.Name="Edit selected tree item"
@@ -377,20 +378,20 @@
                           AutomationProperties.Name="Move selected tree item to folder"
                           IsEnabled="False"
                           Click="MoveTreeItem_Click" />
-                <MenuItem Header="_Duplicate" Click="Duplicate_Click" />
+                <MenuItem x:Name="DuplicateTreeItemMenu" Header="_Duplicate" Click="Duplicate_Click" />
                 <MenuItem Header="_Copy"
                           InputGestureText="Ctrl+C"
                           Click="CopyTreeItem_Click" />
                 <MenuItem Header="_Paste"
                           InputGestureText="Ctrl+V"
                           Click="PasteTreeItem_Click" />
-                <MenuItem Header="_Delete"
+                <MenuItem x:Name="DeleteServersMenu" Header="_Delete"
                           InputGestureText="Delete"
                           AutomationProperties.AutomationId="DeleteTreeItemMenuItem"
                           AutomationProperties.Name="Delete selected tree item"
                           Click="Delete_Click" />
                 <Separator />
-                <MenuItem Header="E_xport server tree…" Click="ExportTree_Click" />
+                <MenuItem x:Name="ExportServersMenu" Header="E_xport server tree…" Click="ExportTree_Click" />
                 <Separator />
                 <MenuItem Header="E_xit" Click="Exit_Click" />
             </MenuItem>
@@ -400,6 +401,7 @@
                       AutomationProperties.Name="Import saved sessions or server trees" />
             <MenuItem Header="_View"
                       AutomationProperties.AutomationId="ViewMenu">
+                <MenuItem x:Name="ToggleSessionsPaneMenu" Header="Show / hide open sessions" Click="ToggleSessionsPane_Click" />
                 <MenuItem x:Name="ShowServerTreeMenu"
                           Header="Show server _tree"
                           IsCheckable="True"
@@ -486,10 +488,10 @@
                           InputGestureText="Ctrl+Shift+Tab"
                           Click="PreviousSession_Click" />
                 <MenuItem x:Name="FocusTerminalMenu"
-                          Header="_Focus terminal"
+                          Header="_Toggle application / terminal focus"
                           InputGestureText="Ctrl+OemTilde"
                           AutomationProperties.AutomationId="FocusTerminalMenuItem"
-                          AutomationProperties.HelpText="Return keyboard focus to the selected connected terminal."
+                          AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
                           Click="FocusTerminal_Click" />
                 <Separator />
                 <MenuItem x:Name="DuplicateSessionMenu"
@@ -650,7 +652,12 @@
                           Click="Settings_Click" />
             </MenuItem>
             <MenuItem Header="_Help">
+                <MenuItem Header="_Start page" Click="StartPage_Click" />
+                <MenuItem Header="_Getting started…" Click="GettingStarted_Click" />
+                <MenuItem Header="_Frequently asked questions…" Click="FrequentlyAskedQuestions_Click" />
+                <MenuItem Header="_Script commands and keys…" Click="ScriptReference_Click" />
                 <MenuItem Header="_About NMT PuTTY" Click="About_Click" />
+                <MenuItem Header="Check for _updates…" Click="CheckUpdates_Click" />
             </MenuItem>
         </Menu>
 
@@ -660,87 +667,105 @@
                 Background="{DynamicResource SurfaceBrush}"
                 BorderBrush="{DynamicResource BorderBrush}"
                 BorderThickness="0,0,0,1">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="1" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel x:Name="ToolbarActionsPanel"
-                            AutomationProperties.AutomationId="ToolbarActionsPanel"
-                            AutomationProperties.Name="Configured toolbar actions"
-                            Orientation="Horizontal" />
-
-                <Border Grid.Column="1"
-                        Width="1"
-                        Margin="12,1"
-                        Background="{DynamicResource BorderBrush}" />
-
-                <TextBlock Grid.Column="2"
-                           Margin="0,0,9,0"
-                           VerticalAlignment="Center"
-                           FontWeight="SemiBold"
-                           Text="Quick connect" />
-
-                <Grid Grid.Column="3">
+            <StackPanel>
+                <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="120" />
-                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="1" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="75" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="130" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="QuickProtocol"
-                              AutomationProperties.AutomationId="QuickProtocolComboBox"
-                              AutomationProperties.Name="Quick connect protocol"
-                              AutomationProperties.HelpText="Connection protocol for this unsaved connection."
-                              DisplayMemberPath="DisplayName"
-                              TextSearch.TextPath="DisplayName"
-                              SelectionChanged="QuickProtocol_SelectionChanged" />
-                    <TextBox x:Name="QuickHost"
-                             Grid.Column="2"
-                             MinWidth="160"
-                             MaxLength="4096"
-                             AutomationProperties.AutomationId="QuickHostTextBox"
-                             AutomationProperties.Name="Quick connect host"
-                             AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
-                             ToolTip="Hostname or IP address"
-                             KeyDown="QuickHost_KeyDown" />
-                    <TextBox x:Name="QuickPort"
-                             Grid.Column="4"
-                             MaxLength="5"
-                             AutomationProperties.AutomationId="QuickPortTextBox"
-                             AutomationProperties.Name="Quick connect port"
-                             AutomationProperties.HelpText="Port for this unsaved connection."
-                             ToolTip="Port"
-                             Text="22"
-                             KeyDown="QuickHost_KeyDown" />
-                    <TextBox x:Name="QuickUsername"
-                             Grid.Column="6"
-                             MaxLength="4096"
-                             AutomationProperties.AutomationId="QuickUsernameTextBox"
-                             AutomationProperties.Name="Quick connect username"
-                             AutomationProperties.HelpText="Optional username for this unsaved connection."
-                             ToolTip="Username (optional)"
-                             KeyDown="QuickHost_KeyDown" />
-                </Grid>
 
-                <Button Grid.Column="4"
-                        Margin="10,0,0,0"
-                        AutomationProperties.AutomationId="QuickConnectButton"
-                        AutomationProperties.Name="Open quick connection"
-                        AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
-                        Background="{DynamicResource AccentBrush}"
-                        Foreground="White"
-                        BorderBrush="{DynamicResource AccentBrush}"
-                        Content="Open"
-                        Click="QuickConnect_Click" />
-            </Grid>
+                    <StackPanel x:Name="ToolbarActionsPanel"
+                                AutomationProperties.AutomationId="ToolbarActionsPanel"
+                                AutomationProperties.Name="Configured toolbar actions"
+                                Orientation="Horizontal" />
+
+                    <Border Grid.Column="1"
+                            Width="1"
+                            Margin="12,1"
+                            Background="{DynamicResource BorderBrush}" />
+
+                    <TextBlock Grid.Column="2"
+                               Margin="0,0,9,0"
+                               VerticalAlignment="Center"
+                               FontWeight="SemiBold"
+                               Text="Quick connect" />
+
+                    <Grid Grid.Column="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="75" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="130" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="QuickProtocol"
+                                  AutomationProperties.AutomationId="QuickProtocolComboBox"
+                                  AutomationProperties.Name="Quick connect protocol"
+                                  AutomationProperties.HelpText="Connection protocol for this unsaved connection."
+                                  DisplayMemberPath="DisplayName"
+                                  TextSearch.TextPath="DisplayName"
+                                  SelectionChanged="QuickProtocol_SelectionChanged" />
+                        <TextBox x:Name="QuickHost"
+                                 Grid.Column="2"
+                                 MinWidth="160"
+                                 MaxLength="4096"
+                                 AutomationProperties.AutomationId="QuickHostTextBox"
+                                 AutomationProperties.Name="Quick connect host"
+                                 AutomationProperties.HelpText="Hostname or IP address for this unsaved connection."
+                                 ToolTip="Hostname or IP address"
+                                 KeyDown="QuickHost_KeyDown" />
+                        <TextBox x:Name="QuickPort"
+                                 Grid.Column="4"
+                                 MaxLength="5"
+                                 AutomationProperties.AutomationId="QuickPortTextBox"
+                                 AutomationProperties.Name="Quick connect port"
+                                 AutomationProperties.HelpText="Port for this unsaved connection."
+                                 ToolTip="Port"
+                                 Text="22"
+                                 KeyDown="QuickHost_KeyDown" />
+                        <TextBox x:Name="QuickUsername"
+                                 Grid.Column="6"
+                                 MaxLength="4096"
+                                 AutomationProperties.AutomationId="QuickUsernameTextBox"
+                                 AutomationProperties.Name="Quick connect username"
+                                 AutomationProperties.HelpText="Optional username for this unsaved connection."
+                                 ToolTip="Username (optional)"
+                                 KeyDown="QuickHost_KeyDown" />
+                    </Grid>
+
+                    <Button Grid.Column="4"
+                            Margin="10,0,0,0"
+                            AutomationProperties.AutomationId="QuickConnectButton"
+                            AutomationProperties.Name="Open quick connection"
+                            AutomationProperties.HelpText="Open an unsaved terminal session without adding a server profile."
+                            Background="{DynamicResource AccentBrush}"
+                            Foreground="White"
+                            BorderBrush="{DynamicResource AccentBrush}"
+                            Content="Open"
+                            Click="QuickConnect_Click" />
+                </Grid>
+                <WrapPanel Margin="0,8,0,0" VerticalAlignment="Center">
+                    <Button x:Name="StartPageButton" Content="Start" Click="StartPage_Click" Margin="0,0,8,0" AutomationProperties.Name="Open Start page" />
+                    <Button x:Name="OpenSessionsButton" Content="Sessions…" Click="OpenSessions_Click" Margin="0,0,12,0" AutomationProperties.Name="Find open sessions" />
+                    <TextBlock Text="Quick Send" VerticalAlignment="Center" Margin="0,0,10,0" FontWeight="SemiBold" />
+                    <ComboBox x:Name="QuickSendText" Width="350" IsEditable="True" IsTextSearchEnabled="False"
+                              VirtualizingStackPanel.IsVirtualizing="False" ScrollViewer.CanContentScroll="False"
+                              KeyDown="QuickSend_KeyDown" AutomationProperties.Name="Quick Send text or key"
+                              AutomationProperties.HelpText="Enter text to submit a command, or choose a named key such as Ctrl+C."
+                              ToolTip="Text followed by Enter, a named key, or a script directive" />
+                    <CheckBox x:Name="QuickSendAll" Content="Send to all" Margin="12,0" VerticalAlignment="Center"
+                              AutomationProperties.Name="Quick Send to all connected sessions" />
+                    <Button x:Name="QuickSendButton" Content="Send" Click="QuickSend_Click"
+                            AutomationProperties.Name="Quick Send" />
+                    <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="8,0,0,0" IsEnabled="False"
+                            Click="CancelQuickSend_Click" AutomationProperties.Name="Cancel Quick Send" />
+                </WrapPanel>
+            </StackPanel>
         </Border>
 
         <StatusBar DockPanel.Dock="Bottom"
@@ -775,8 +800,9 @@
                                Text="&#xE8D2;" />
                 </Button>
             </StatusBarItem>
-            <StatusBarItem ToolTip="Focus selected terminal">
+            <StatusBarItem ToolTip="Toggle application / terminal focus">
                 <Button x:Name="FocusTerminalAccessButton"
+                        Focusable="False"
                         Width="28"
                         Height="22"
                         MinHeight="0"
@@ -784,8 +810,8 @@
                         Background="Transparent"
                         BorderThickness="0"
                         AutomationProperties.AutomationId="FocusTerminalAccessButton"
-                        AutomationProperties.Name="Focus selected terminal"
-                        AutomationProperties.HelpText="Return keyboard focus to the selected connected terminal."
+                        AutomationProperties.Name="Toggle application / terminal focus"
+                        AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
                         Click="FocusTerminal_Click">
                     <TextBlock FontFamily="Segoe MDL2 Assets"
                                FontSize="14"
@@ -826,6 +852,7 @@
             </StatusBarItem>
         </StatusBar>
 
+        <DockPanel x:Name="ToolPaneLayout">
         <Grid x:Name="WorkspaceGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ServerColumn" Width="320" MinWidth="190" />
@@ -880,7 +907,6 @@
                               AutomationProperties.HelpText="Select, connect, move, or manually reorder saved folders and sessions. Drag above or below an item to reorder it."
                               ItemsSource="{Binding TreeRoots}"
                               SelectedItemChanged="ServerTree_SelectedItemChanged"
-                              MouseDoubleClick="ServerTree_MouseDoubleClick"
                               PreviewMouseLeftButtonDown="ServerTree_PreviewMouseLeftButtonDown"
                               PreviewMouseRightButtonDown="ServerTree_PreviewMouseRightButtonDown"
                               MouseMove="ServerTree_MouseMove"
@@ -939,7 +965,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0"
+                <Grid x:Name="SessionHeader" Grid.Row="0"
                       Background="{DynamicResource SurfaceAltBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -1066,10 +1092,10 @@
                                     Margin="0,0,8,0"
                                     VerticalAlignment="Center"
                                     Orientation="Horizontal">
-                            <TextBlock Margin="0,0,8,0"
+                            <Button Margin="0,0,8,0"
                                        VerticalAlignment="Center"
-                                       Foreground="{DynamicResource MutedTextBrush}"
-                                       Text="Sessions" />
+                                       Content="Sessions…" Click="OpenSessions_Click"
+                                       AutomationProperties.Name="Search and switch open sessions" />
                             <ComboBox x:Name="SessionNavigator"
                                       Width="236"
                                       Height="28"
@@ -1158,6 +1184,8 @@
                             </ComboBox>
                         </StackPanel>
                         <ComboBox x:Name="SendKeySelector"
+                                  VirtualizingStackPanel.IsVirtualizing="False"
+                                  ScrollViewer.CanContentScroll="False"
                                   Width="104"
                                   Height="27"
                                   MinHeight="0"
@@ -1289,31 +1317,41 @@
                       Drop="TerminalSurface_Drop">
                     <Grid x:Name="EmptyState"
                           Background="{DynamicResource WindowBrush}">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Border Width="64"
-                                    Height="64"
-                                    Margin="0,0,0,16"
-                                    Background="{DynamicResource SurfaceAltBrush}"
-                                    CornerRadius="32">
-                                <TextBlock HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           FontFamily="Cascadia Mono, Consolas"
-                                           FontSize="30"
-                                           Foreground="{DynamicResource AccentBrush}"
-                                           Text="&gt;_" />
-                            </Border>
-                            <TextBlock HorizontalAlignment="Center"
-                                       FontSize="21"
-                                       FontWeight="SemiBold"
-                                       Text="No open sessions" />
-                            <TextBlock Margin="0,7,0,18"
-                                       Foreground="{DynamicResource MutedTextBrush}"
-                                       Text="Double-click a server or use Quick connect." />
-                            <Button Width="250"
-                                    HorizontalAlignment="Center"
-                                    Content="Add a server"
-                                    Click="AddServer_Click" />
-                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="32" MaxWidth="900">
+                                <TextBlock Text="NMT PuTTY" FontSize="28" FontWeight="SemiBold" />
+                                <TextBlock x:Name="StartSessionCount" Margin="0,8,0,18" />
+                                <WrapPanel>
+                                    <Button Content="Add a server" Click="AddServer_Click" Margin="0,0,8,8" />
+                                    <Button Content="Quick connect" Click="FocusQuickConnect_Click" Margin="0,0,8,8" />
+                                    <Button Content="Find open session…" Click="OpenSessions_Click" Margin="0,0,8,8" />
+                                    <Button x:Name="ResumeSessionsButton" Content="Return to terminals" Click="ResumeSessions_Click" Margin="0,0,8,8" />
+                                    <Button x:Name="StartGuideButton" Content="Getting started…" Click="GettingStarted_Click" Margin="0,0,8,8" />
+                                    <Button x:Name="StartFaqButton" Content="FAQ…" Click="FrequentlyAskedQuestions_Click" Margin="0,0,8,8" />
+                                    <Button x:Name="StartUpdateButton" Content="Check for updates…" Click="CheckUpdates_Click" Margin="0,0,8,8" />
+                                </WrapPanel>
+                                <DockPanel Margin="0,20,0,10">
+                                    <Button DockPanel.Dock="Right" Content="Clear history" Click="ClearRecentConnections_Click" />
+                                    <TextBlock Text="Recent connections" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Choose a recent connection to reopen it, or double-click a saved server in the tree." TextWrapping="Wrap" Margin="0,0,0,12" />
+                                <ItemsControl x:Name="RecentConnectionsList" AutomationProperties.Name="Recent connections">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Click="RecentConnection_Click" HorizontalContentAlignment="Stretch" Margin="0,0,0,6">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding ConnectedAt, StringFormat={}{0:g}}" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Endpoint}" Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
                     <Border x:Name="DockPreview"
                             HorizontalAlignment="Left"
@@ -1328,5 +1366,6 @@
                 </Grid>
             </Grid>
         </Grid>
+        </DockPanel>
     </DockPanel>
 </Window>

@@ -68,6 +68,11 @@
                         <CheckBox x:Name="ShowTabCloseButtonsCheckBox"
                                   AutomationProperties.AutomationId="AppearanceShowTabCloseButtons"
                                   Content="Show close buttons on tabs" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="Tab position:" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <ComboBox x:Name="TabPlacementComboBox" Width="140"
+                                      AutomationProperties.Name="Session tab position" />
+                        </StackPanel>
                     </StackPanel>
                 </GroupBox>
 

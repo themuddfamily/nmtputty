@@ -91,6 +91,7 @@ internal static partial class Program
                 app,
                 mainWindow,
                 TimeSpan.FromMilliseconds(500));
+            await ExerciseHelpUpdateDialogsAsync(desktop, app.Id, mainWindow);
             evidence.QuickConnectProtocolLabels =
                 await RequireCanonicalProtocolLabelsAsync(
                     mainWindow,
@@ -527,6 +528,7 @@ internal static partial class Program
             "ProfileStartupScriptTextBox",
             startupScript,
             timeout);
+        await SetAutomationValueByIdAsync(dialog, "ProfileStartupScriptDelayTextBox", "0.25", timeout);
         await SetProfileToggleAsync(
             dialog,
             "ProfileAutoReconnectCheckBox",
@@ -612,7 +614,8 @@ internal static partial class Program
         {
             ("ProfileNameTextBox", ControlType.Edit),
             ("ProfileFolderComboBox", ControlType.ComboBox),
-            ("ProfilePuttySessionTextBox", ControlType.Edit),
+            ("ProfilePuttySessionTextBox", ControlType.ComboBox),
+            ("ProfileStartupScriptDelayTextBox", ControlType.Edit),
             ("ProfileBackendComboBox", ControlType.ComboBox),
             ("ProfileHostTextBox", ControlType.Edit),
             ("ProfileProtocolComboBox", ControlType.ComboBox),
@@ -973,6 +976,7 @@ internal static partial class Program
         profile.Username == username &&
         profile.ExtraArguments == arguments &&
         profile.StartupScript == startupScript &&
+        profile.StartupScriptDelaySeconds == 0.25 &&
         !profile.AutoLoginEnabled &&
         profile.AutoLoginDelaySeconds ==
             ConnectionProfile.DefaultAutoLoginDelaySeconds &&

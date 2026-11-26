@@ -17,8 +17,14 @@ internal static partial class Program
     private const string AutomationBetaTitle = "Automation Beta";
     private const string TargetedScript =
         "TARGET-ALPHA\r\n_SLEEP:25\r\n_KEY:Tab\r\n";
-    private const string BroadcastScript =
-        "BROADCAST-BOTH\r\n_SLEEP:25\r\n_KEY:Escape\r\nUNFINISHED";
+    private static readonly string[] ControlMacroNames =
+    [
+        .. Enumerable.Range(0, 26).Select(index => "Ctrl+" + (char)('A' + index)),
+        "Ctrl+Space", "Ctrl+[", "Ctrl+\\", "Ctrl+]", "Ctrl+^", "Ctrl+_",
+    ];
+    private static readonly string BroadcastScript =
+        "BROADCAST-BOTH\r\n_SLEEP:25\r\n_KEY:Escape\r\n" +
+        string.Join("\r\n", ControlMacroNames.Select(name => "_KEY:" + name)) + "\r\nUNFINISHED";
 
     private static readonly string[] DirectKeyNames =
     [
@@ -48,6 +54,13 @@ internal static partial class Program
         "F10",
         "F11",
         "F12",
+        .. Enumerable.Range(0, 26).Select(index => "Ctrl+" + (char)('A' + index)),
+        "Ctrl+Space",
+        "Ctrl+[",
+        "Ctrl+\\",
+        "Ctrl+]",
+        "Ctrl+^",
+        "Ctrl+_",
     ];
 
     private static async Task<AutomationDeliveryEvidence>
@@ -91,6 +104,11 @@ internal static partial class Program
                     directiveDeliveryOnly,
                     appIdentities,
                     puttyIdentities));
+            evidence.MultiAttachProcessIds = await RunOnDesktopStaThreadAsync(desktop, () => ExerciseMultiAttachAsync(
+                desktop, desktopName, appPath, appDirectory, puttyPath, alphaSessionName, firstConnectionIndex + 2, appIdentities, puttyIdentities));
+            evidence.InitialImportVerified = await RunOnDesktopStaThreadAsync(desktop, () => ExerciseInitialImportAsync(
+                desktop, desktopName, appPath, appDirectory, alphaSessionName, port, appIdentities));
+            evidence.HelpAndUpdateDialogsVerified = true;
             return evidence;
         }
         finally
@@ -193,8 +211,11 @@ internal static partial class Program
 
         await WaitForTranscriptAsync(
             alphaTranscriptPath,
-            [],
+            Encoding.ASCII.GetBytes("STARTUP-ALPHA\r"),
             LaunchTimeout);
+        evidence.ObservedStartupDelayMilliseconds = double.Parse(await File.ReadAllTextAsync(alphaTranscriptPath + ".first-input-delay-ms"), System.Globalization.CultureInfo.InvariantCulture);
+        if (evidence.ObservedStartupDelayMilliseconds < 2000)
+            throw new InvalidOperationException($"The independent 2.5-second startup delay was only {evidence.ObservedStartupDelayMilliseconds} ms after connecting.");
         await WaitForTranscriptAsync(
             betaTranscriptPath,
             [],
@@ -230,6 +251,12 @@ internal static partial class Program
             LaunchTimeout);
         evidence.ScriptTextName = scriptText.Current.Name;
         evidence.ScriptTextHelpText = scriptText.Current.HelpText;
+        InvokeAutomationElement(await WaitForAutomationElementAsync(scriptWindow, "Script commands and keys", ControlType.Button, LaunchTimeout));
+        var referenceWindow = await WaitForOwnedDialogAsync(desktop, app.Id, scriptWindow, "Script commands and keys", LaunchTimeout);
+        InvokeAutomationElement(await WaitForAutomationElementAsync(referenceWindow, "Insert selected script command", ControlType.Button, LaunchTimeout));
+        await WaitForConditionAsync(() => !NativeMethods.IsWindow(referenceWindow), LaunchTimeout, "The command reference did not close after insertion.");
+        await WaitForAutomationValueAsync(scriptText, "_SLEEP:1000" + Environment.NewLine, LaunchTimeout);
+        evidence.ScriptReferenceInsertionVerified = true;
         var alphaTarget = await WaitForAutomationElementAsync(
             scriptWindow,
             AutomationAlphaTitle,
@@ -243,6 +270,24 @@ internal static partial class Program
         RequireToggleState(alphaTarget, ToggleState.On, "Alpha target");
         RequireToggleState(betaTarget, ToggleState.Off, "Beta target");
 
+        foreach (var (name, expected) in new (string, bool[])[]
+        {
+            ("Select all script targets", [true, true]),
+            ("Select no script targets", [false, false]),
+            ("Invert script targets", [true, true]),
+            ("Select no script targets", [false, false])
+        })
+        {
+            Console.WriteLine($"VERIFY script target button: {name}");
+            InvokeAutomationElement(await WaitForAutomationElementAsync(scriptWindow, name, ControlType.Button, LaunchTimeout));
+            await WaitForBroadcastChoicesAsync(workspacePath, expected, LaunchTimeout);
+            await WaitForAutomationNameByIdAsync(scriptWindow, "SendScriptStatusText", "Script targets saved.", LaunchTimeout);
+        }
+        alphaTarget = await WaitForAutomationElementAsync(scriptWindow, AutomationAlphaTitle, ControlType.CheckBox, LaunchTimeout);
+        SetAutomationToggleState(alphaTarget, ToggleState.On);
+        await WaitForBroadcastChoicesAsync(workspacePath, [true, false], LaunchTimeout);
+        evidence.TargetSelectionButtonsVerified = true;
+
         await SetAutomationValueByIdAsync(
             scriptWindow,
             "SendScriptTextBox",
@@ -253,7 +298,7 @@ internal static partial class Program
             "Completed 1 session(s).",
             LaunchTimeout);
         var expectedTargetedAlpha =
-            Encoding.ASCII.GetBytes("TARGET-ALPHA\r\t");
+            Encoding.ASCII.GetBytes("STARTUP-ALPHA\rTARGET-ALPHA\r\t");
         await WaitForTranscriptAsync(
             alphaTranscriptPath,
             expectedTargetedAlpha,
@@ -288,7 +333,11 @@ internal static partial class Program
             LaunchTimeout);
         var expectedBroadcast =
             Encoding.ASCII.GetBytes(
-                "BROADCAST-BOTH\r\u001bUNFINISHED");
+                "BROADCAST-BOTH\r\u001b")
+                .Concat(Enumerable.Range(1, 26).Select(value => (byte)value))
+                .Concat(new byte[] { 0, 27, 28, 29, 30, 31 })
+                .Concat(Encoding.ASCII.GetBytes("UNFINISHED"))
+                .ToArray();
         var expectedAlphaBeforeKeys = expectedTargetedAlpha
             .Concat(expectedBroadcast)
             .ToArray();
@@ -305,6 +354,7 @@ internal static partial class Program
         evidence.BroadcastBetaBytes =
             expectedBroadcast.Length;
         evidence.BroadcastDirectiveDeliveryVerified = true;
+        evidence.ControlMacrosVerified = ControlMacroNames;
         evidence.UnfinishedLineHadNoSyntheticEnter = true;
 
         if (!NativeMethods.PostMessage(
@@ -374,6 +424,40 @@ internal static partial class Program
         var expectedBetaFinal = expectedBroadcast
             .Concat(expectedKeyBytes)
             .ToArray();
+
+        var betaQuickTab = await WaitForAutomationElementAsync(mainWindow, AutomationBetaTitle, ControlType.ListItem, LaunchTimeout);
+        SelectAutomationElement(betaQuickTab);
+        var quick = await WaitForAutomationElementByIdAsync(mainWindow, "QuickSendText", ControlType.ComboBox, LaunchTimeout);
+        if (!quick.TryGetCurrentPattern(ValuePattern.Pattern, out var quickPattern) || quickPattern is not ValuePattern quickValue)
+            throw new InvalidOperationException("The editable Quick Send field has no ValuePattern.");
+        var sendQuick = await WaitForAutomationElementByIdAsync(mainWindow, "QuickSendButton", ControlType.Button, LaunchTimeout);
+        quickValue.SetValue("QUICK-BETA");
+        InvokeAutomationElement(sendQuick);
+        await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 1 session(s); 0 failed; 0 cancelled.", LaunchTimeout);
+        var allQuick = await WaitForAutomationElementByIdAsync(mainWindow, "QuickSendAll", ControlType.CheckBox, LaunchTimeout);
+        SetAutomationToggleState(allQuick, ToggleState.On);
+        quickValue.SetValue("QUICK-BOTH");
+        InvokeAutomationElement(sendQuick);
+        await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 2 session(s); 0 failed; 0 cancelled.", LaunchTimeout);
+        quickValue.SetValue("Ctrl+C");
+        InvokeAutomationElement(sendQuick);
+        await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 2 session(s); 0 failed; 0 cancelled.", LaunchTimeout);
+        var quickBoth = Encoding.ASCII.GetBytes("QUICK-BOTH\r").Concat(new byte[] { 3 }).ToArray();
+        expectedAlphaBeforeKeys = expectedAlphaBeforeKeys.Concat(quickBoth).ToArray();
+        expectedBetaFinal = expectedBetaFinal.Concat(Encoding.ASCII.GetBytes("QUICK-BETA\r")).Concat(quickBoth).ToArray();
+        await WaitForTranscriptAsync(alphaTranscriptPath, expectedAlphaBeforeKeys, LaunchTimeout);
+        await WaitForTranscriptAsync(betaTranscriptPath, expectedBetaFinal, LaunchTimeout);
+        quickValue.SetValue("_SLEEP:60000");
+        InvokeAutomationElement(sendQuick);
+        await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send running for 2 session(s)…", LaunchTimeout);
+        InvokeAutomationElement(await WaitForAutomationElementByIdAsync(mainWindow, "CancelQuickSendButton", ControlType.Button, LaunchTimeout));
+        await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 0 session(s); 0 failed; 2 cancelled.", LaunchTimeout);
+        evidence.QuickSendSelectedBroadcastAndCancellationVerified = true;
+        await File.WriteAllTextAsync(Path.Combine(appDirectory, "..", "feature-ui-progress.json"), JsonSerializer.Serialize(evidence));
+        await ExerciseFeatureShellUiAsync(desktop, app.Id, mainWindow, workspacePath);
+        evidence.StartPageAndSessionPaneVerified = true;
+        evidence.IntegratedMenuLabels = await ExerciseIntegratedTerminalMenuAsync(desktop, mainWindow,
+            NativeMethods.FindHostedPuttyWindows(mainWindow, app.Id).Single(window => window.Visible).Handle);
         await WaitForTranscriptAsync(
             betaTranscriptPath,
             expectedBetaFinal,
@@ -458,6 +542,10 @@ internal static partial class Program
                 "Could not reopen the disposable automation PuTTY session.");
         session.SetValue("LocalEdit", 1, RegistryValueKind.DWord);
         session.SetValue("LocalEcho", 1, RegistryValueKind.DWord);
+        // The echo fixture returns ENQ (Ctrl+E). Suppress the terminal's
+        // answerback so the transcript measures only requested deliveries.
+        session.SetValue("Answerback", string.Empty, RegistryValueKind.String);
+        session.SetValue("WarnOnClose", 0, RegistryValueKind.DWord);
         session.SetValue(
             "BackspaceIsDelete",
             1,
@@ -518,6 +606,8 @@ internal static partial class Program
                     Port = port,
                     Protocol = ConnectionProtocol.Raw,
                     PuttySessionName = alphaSessionName,
+                    StartupScript = "STARTUP-ALPHA\n",
+                    StartupScriptDelaySeconds = 2.5,
                 },
                 new ConnectionProfile
                 {
@@ -623,17 +713,25 @@ internal static partial class Program
         TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
+        bool[] last = [];
         while (DateTime.UtcNow < deadline)
         {
             try
             {
                 var document = await new JsonWorkspaceStore(workspacePath)
                     .LoadAsync();
-                if (document.OpenSessions
-                    .Select(session => session.IncludeInBroadcast)
-                    .SequenceEqual(expected))
+                last = document.OpenSessions.Select(session => session.IncludeInBroadcast).ToArray();
+                if (last.SequenceEqual(expected))
                 {
                     return;
+                }
+                var desktop = NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId());
+                foreach (var window in NativeMethods.EnumerateDesktopWindows(desktop))
+                {
+                    var root = AutomationElement.FromHandle(window);
+                    if (root.Current.Name != "Save failed") continue;
+                    var messages = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+                    throw new InvalidOperationException("Save dialog: " + string.Join(" | ", Enumerable.Range(0, messages.Count).Select(index => messages[index].Current.Name)));
                 }
             }
             catch (IOException)
@@ -649,7 +747,7 @@ internal static partial class Program
         }
 
         throw new TimeoutException(
-            "The script-target choices were not persisted.");
+            $"The script-target choices were not persisted: expected {string.Join(',', expected)}, found {string.Join(',', last)}.");
     }
 
     private static async Task SelectAutomationComboItemAsync(
@@ -695,27 +793,25 @@ internal static partial class Program
                     new PropertyCondition(
                         AutomationElement.ProcessIdProperty,
                         applicationProcessId));
-                AutomationElement? item = null;
-                if (combo.TryGetCurrentPattern(
-                        ItemContainerPattern.Pattern,
-                        out var containerPatternObject) &&
-                    containerPatternObject is ItemContainerPattern
-                        containerPattern)
+                AutomationElement? item = combo.FindFirst(TreeScope.Descendants, condition);
+                if (item is null)
                 {
-                    item = containerPattern.FindItemByProperty(
-                        null,
-                        AutomationElement.NameProperty,
-                        itemName);
+                    var desktop = NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId());
+                    foreach (var popup in NativeMethods.EnumerateDesktopWindows(desktop))
+                    {
+                        NativeMethods.GetWindowThreadProcessId(popup, out var popupProcessId);
+                        if (popup == mainWindow || popupProcessId != applicationProcessId) continue;
+                        item = AutomationElement.FromHandle(popup).FindFirst(TreeScope.Subtree, condition);
+                        if (item is not null) break;
+                    }
                 }
-
-                item ??= combo.FindFirst(
-                    TreeScope.Descendants,
-                    condition);
-                item ??= AutomationElement.RootElement.FindFirst(
-                    TreeScope.Descendants,
-                    condition);
+                // Never walk the desktop root or unrelated native providers.
                 if (item is not null)
                 {
+                    if (item.TryGetCurrentPattern(VirtualizedItemPattern.Pattern, out var virtualized) &&
+                        virtualized is VirtualizedItemPattern virtualizedItem) virtualizedItem.Realize();
+                    if (item.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var scroll) &&
+                        scroll is ScrollItemPattern scrollItem) scrollItem.ScrollIntoView();
                     SelectAutomationElement(item);
                     combo = await WaitForAutomationElementByIdAsync(
                         mainWindow,
@@ -867,6 +963,8 @@ internal static partial class Program
         Append("\u001b[21~");
         Append("\u001b[23~");
         Append("\u001b[24~");
+        bytes.AddRange(Enumerable.Range(1, 26).Select(value => (byte)value));
+        bytes.AddRange([0, 27, 28, 29, 30, 31]);
         return bytes.ToArray();
 
         void Append(string value)
@@ -878,6 +976,16 @@ internal static partial class Program
 
 internal sealed class AutomationDeliveryEvidence
 {
+    public bool TargetSelectionButtonsVerified { get; set; }
+    public bool QuickSendSelectedBroadcastAndCancellationVerified { get; set; }
+    public bool StartPageAndSessionPaneVerified { get; set; }
+    public string[] IntegratedMenuLabels { get; set; } = [];
+    public int[] MultiAttachProcessIds { get; set; } = [];
+    public bool InitialImportVerified { get; set; }
+    public double ObservedStartupDelayMilliseconds { get; set; }
+    public bool ScriptReferenceInsertionVerified { get; set; }
+    public bool HelpAndUpdateDialogsVerified { get; set; }
+    public string[] ControlMacrosVerified { get; set; } = [];
     public bool UsedIsolatedDesktop { get; set; }
 
     public int ApplicationProcessId { get; set; }

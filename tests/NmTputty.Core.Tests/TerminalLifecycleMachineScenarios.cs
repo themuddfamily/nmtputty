@@ -1,4 +1,5 @@
 using NmTputty.Core.Lifecycle;
+using NmTputty.Core.Models;
 
 namespace NmTputty.Core.Tests;
 
@@ -9,6 +10,7 @@ internal static class TerminalLifecycleMachineScenarios
         ("Lifecycle runs an owned terminal", RunsOwnedTerminal),
         ("Lifecycle preserves attached ownership", PreservesAttachedOwnership),
         ("Lifecycle reconnects with bounded backoff", ReconnectsWithBoundedBackoff),
+        ("Global fixed-interval reconnect applies to running sessions", UsesGlobalFixedInterval),
         ("Lifecycle cancels reconnect", CancelsReconnect),
         ("Lifecycle degrades unavailable reconnect", DegradesUnavailableReconnect),
         ("Lifecycle honors independent exit policies", HonorsIndependentExitPolicies),
@@ -25,6 +27,36 @@ internal static class TerminalLifecycleMachineScenarios
         {
             test();
         }
+    }
+
+    private static void UsesGlobalFixedInterval()
+    {
+        var settings = new WorkspaceSettings();
+        var profile = new ConnectionProfile();
+        var machine = new TerminalLifecycleMachine(
+            TerminalReconnectSettings.ForProfile(settings, profile, true),
+            TerminalReconnectSettings.ExitPolicy(settings, profile, true));
+        MoveToRunning(machine);
+        settings.GlobalAutoReconnect = true;
+        settings.GlobalReconnectIntervalSeconds = 120;
+        settings.ReconnectMaxAttempts = 3;
+        machine.UpdatePolicies(TerminalReconnectSettings.ForProfile(settings, profile, true),
+            TerminalReconnectSettings.ExitPolicy(settings, profile, true));
+        machine.Apply(new TerminalProcessExited(TerminalExitKind.Unexpected));
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            Equal(TerminalLifecyclePhase.Reconnecting, machine.Snapshot.Phase);
+            Equal(TimeSpan.FromSeconds(120), machine.GetCurrentReconnectDelay());
+            machine.Apply(new ReconnectDelayElapsed());
+            machine.Apply(new FailTerminal(NewFailure()));
+        }
+
+        Equal(TerminalLifecyclePhase.Failed, machine.Snapshot.Phase);
+        True(!TerminalReconnectSettings.ForProfile(settings, profile, false).Enabled);
+        settings.GlobalAutoReconnect = false;
+        True(!TerminalReconnectSettings.ForProfile(settings, profile, true).Enabled);
+        profile.AutoReconnect = true;
+        Equal(2d, TerminalReconnectSettings.ForProfile(settings, profile, true).BackoffFactor);
     }
 
     private static void RunsOwnedTerminal()

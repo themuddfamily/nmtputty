@@ -322,13 +322,6 @@ public static class BuiltInAutomationDirectives
                 BuiltInAutomationDirectiveIds.Key,
                 "KEY",
                 "Send a special key");
-        private static readonly IReadOnlyDictionary<string, TerminalAutomationKey>
-            KeyByName = Enum
-                .GetValues<TerminalAutomationKey>()
-                .ToDictionary(
-                    key => key.ToString(),
-                    key => key,
-                    StringComparer.OrdinalIgnoreCase);
 
         public AutomationDirectiveDescriptor Descriptor =>
             ProviderDescriptor;
@@ -336,9 +329,7 @@ public static class BuiltInAutomationDirectives
         public AutomationDirectiveResult Compile(string argument)
         {
             ArgumentNullException.ThrowIfNull(argument);
-            return KeyByName.TryGetValue(
-                argument.Trim(),
-                out var key)
+            return TerminalAutomationKeys.TryParse(argument, out var key)
                     ? AutomationDirectiveResult.Success(
                         new SendTerminalKey(key))
                     : AutomationDirectiveResult.Rejected(

@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using NmTputty.App.Services;
 using NmTputty.Core.Automation;
 using NmTputty.Core.Models;
+using NmTputty.Core.Security;
+using NmTputty.Core.Sources;
 using NmTputty.Core.Services;
 
 namespace NmTputty.App.Views;
@@ -12,12 +14,16 @@ public partial class ProfileEditorWindow : Window
 {
     private readonly TerminalScriptCompiler _scriptCompiler;
     private readonly TerminalBackendAdapterCatalog _terminalBackends;
+    private readonly CancellationTokenSource _loadCancellation = new();
+    private IReadOnlyList<ConnectionSourceItem> _savedSessions = [];
+    private bool _updatingSessionChoices;
 
     public ProfileEditorWindow(
         ConnectionProfile source,
         IReadOnlyCollection<ConnectionFolder> folders,
         TerminalScriptCompiler scriptCompiler,
-        TerminalBackendAdapterCatalog terminalBackends)
+        TerminalBackendAdapterCatalog terminalBackends,
+        Func<CancellationToken, Task<IReadOnlyList<ConnectionSourceItem>>>? readSavedSessions = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(folders);
@@ -26,6 +32,7 @@ public partial class ProfileEditorWindow : Window
         _terminalBackends = terminalBackends ??
             throw new ArgumentNullException(nameof(terminalBackends));
         InitializeComponent();
+        PuttySessionText.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(Field_Changed));
         Profile = source.Copy();
         ProtocolCombo.ItemsSource = ConnectionProtocolOption.All;
         FolderCombo.ItemsSource = new[] { new FolderOption(null, "(No folder)") }
@@ -46,6 +53,7 @@ public partial class ProfileEditorWindow : Window
         UsernameText.Text = Profile.Username;
         ArgumentsText.Text = Profile.ExtraArguments;
         StartupScriptText.Text = Profile.StartupScript;
+        StartupScriptDelayText.Text = Profile.StartupScriptDelaySeconds.ToString(CultureInfo.CurrentCulture);
         AutoLoginCheck.IsChecked = Profile.AutoLoginEnabled;
         AutoLoginDelayText.Text = Profile.AutoLoginDelaySeconds.ToString(
             CultureInfo.CurrentCulture);
@@ -55,9 +63,33 @@ public partial class ProfileEditorWindow : Window
         FolderCombo.SelectedItem = ((IEnumerable<FolderOption>)FolderCombo.ItemsSource)
             .First(option => option.Id == Profile.FolderId);
         UpdatePreview();
+        CredentialPasswordBox.MaxLength = CredentialVaultLimits.MaximumSecretCharacters;
+        Closed += (_, _) =>
+        {
+            _loadCancellation.Cancel();
+            CredentialPasswordBox.Clear();
+        };
+        if (readSavedSessions is not null)
+        {
+            Loaded += async (_, _) =>
+            {
+                try
+                {
+                    _savedSessions = await readSavedSessions(_loadCancellation.Token);
+                    RefreshSavedSessionChoices();
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception)
+                {
+                    SavedSessionSummary.Text = "Saved configurations could not be listed. You can still type a name.";
+                }
+            };
+        }
     }
 
     public ConnectionProfile Profile { get; }
+    public ProfileCredentialChange CredentialChange { get; private set; }
+    public CredentialLease? Credential { get; private set; }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -104,6 +136,15 @@ public partial class ProfileEditorWindow : Window
             return;
         }
 
+        if (!double.TryParse(StartupScriptDelayText.Text, NumberStyles.Float,
+                CultureInfo.CurrentCulture, out var scriptDelay) ||
+            !double.IsFinite(scriptDelay) || scriptDelay is < 0 or > 300)
+        {
+            ShowValidation("Startup script delay must be between 0 and 300 seconds.", StartupScriptDelayText);
+            return;
+        }
+
+        Profile.StartupScriptDelaySeconds = scriptDelay;
         Profile.Name = NameText.Text.Trim();
         Profile.TerminalBackendId = BackendPicker.BackendId;
         Profile.FolderId = (FolderCombo.SelectedItem as FolderOption)?.Id;
@@ -150,11 +191,80 @@ public partial class ProfileEditorWindow : Window
             return;
         }
 
+        CredentialChange = CredentialChangeCombo.SelectedItem is ComboBoxItem { Tag: string change }
+            ? Enum.Parse<ProfileCredentialChange>(change) : ProfileCredentialChange.Retain;
+        if (CredentialChange == ProfileCredentialChange.Replace)
+        {
+            using var secure = CredentialPasswordBox.SecurePassword;
+            if (secure.Length == 0)
+            {
+                ShowValidation("Enter the replacement password or token.", CredentialPasswordBox);
+                return;
+            }
+
+            Credential = SecurePasswordLeaseFactory.Create(secure);
+            CredentialPasswordBox.Clear();
+        }
+
         DialogResult = true;
     }
 
     private void Field_Changed(object sender, EventArgs e)
     {
+        if (sender == BackendPicker && IsInitialized)
+        {
+            RefreshSavedSessionChoices();
+        }
+
+        UpdatePreview();
+    }
+
+    private void CredentialChange_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (CredentialPasswordBox is not null)
+        {
+            CredentialPasswordBox.IsEnabled = CredentialChangeCombo.SelectedIndex == 1;
+            if (!CredentialPasswordBox.IsEnabled)
+            {
+                CredentialPasswordBox.Clear();
+            }
+        }
+    }
+
+    private void RefreshSavedSessionChoices()
+    {
+        if (_updatingSessionChoices) return;
+        _updatingSessionChoices = true;
+        try
+        {
+            var text = PuttySessionText.Text;
+            var backendId = BackendPicker.BackendId ?? _terminalBackends.Descriptors.Default.Id;
+            PuttySessionText.ItemsSource = _savedSessions.Where(item =>
+                (item.TerminalBackendId ?? _terminalBackends.Descriptors.Default.Id)
+                    .Equals(backendId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            PuttySessionText.Text = text;
+        }
+        finally
+        {
+            _updatingSessionChoices = false;
+        }
+    }
+
+    private void SavedSession_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingSessionChoices || PuttySessionText.SelectedItem is not ConnectionSourceItem item) return;
+        if (item.SavedSessionName.Equals("Default Settings", StringComparison.OrdinalIgnoreCase))
+        {
+            SavedSessionSummary.Text = "Uses this profile's endpoint and the saved configuration's other settings.";
+        }
+        else
+        {
+            SavedSessionSummary.Text = $"{item.Host} · {ConnectionProtocolOption.For(item.Protocol).DisplayName}" +
+                (item.Port is int port ? $" · port {port}" : string.Empty);
+            HostText.Text = string.Empty;
+            PortText.Text = string.Empty;
+            ProtocolCombo.SelectedItem = ConnectionProtocolOption.For(item.Protocol);
+        }
         UpdatePreview();
     }
 

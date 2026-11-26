@@ -55,7 +55,14 @@ public sealed class ConnectionBatchPlanner
         IEnumerable<ConnectionFolderNode> folders,
         IEnumerable<ConnectionProfileNode> profiles,
         IEnumerable<Guid> selectedProfileIds,
-        IEnumerable<Guid> selectedFolderIds)
+        IEnumerable<Guid> selectedFolderIds) => Plan(folders, profiles, selectedProfileIds, selectedFolderIds, false);
+
+    public ConnectionBatchPlan Plan(
+        IEnumerable<ConnectionFolderNode> folders,
+        IEnumerable<ConnectionProfileNode> profiles,
+        IEnumerable<Guid> selectedProfileIds,
+        IEnumerable<Guid> selectedFolderIds,
+        bool includeDisabledExplicitSelections)
     {
         ArgumentNullException.ThrowIfNull(folders);
         ArgumentNullException.ThrowIfNull(profiles);
@@ -197,7 +204,7 @@ public sealed class ConnectionBatchPlanner
                     continue;
                 }
 
-                if (!profile.Enabled)
+                if (!profile.Enabled && !(includeDisabledExplicitSelections && selectedProfiles.Contains(profile.Id)))
                 {
                     if (skippedSet.Add(profile.Id))
                     {

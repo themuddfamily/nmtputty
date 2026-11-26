@@ -13,7 +13,28 @@ public enum HotkeyAction
     ToggleServerTree,
     SendScript,
     DuplicateSession,
-    ConnectChecked
+    ConnectChecked,
+    NewServer,
+    NewFolder,
+    ServerProperties,
+    DuplicateServer,
+    RenameSession,
+    AttachWindows,
+    DetachSession,
+    TerminalSettings,
+    TerminalMenu,
+    FindSession,
+    FocusQuickSend,
+    ToggleToolbar,
+    StartPage,
+    Settings,
+    Help,
+    ConnectSelected,
+    DeleteServers,
+    ImportTree,
+    ExportTree,
+    UpdateCheckedServers,
+    ToggleSessionsPane
 }
 
 [Flags]

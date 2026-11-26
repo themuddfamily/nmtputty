@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
 using NmTputty.App.Interop;
@@ -33,6 +34,8 @@ public partial class MainWindow : Window
     private readonly IWorkspaceStore _store;
     private readonly WorkspaceDocument _document;
     private readonly bool _portable;
+    private readonly bool _firstRun;
+    private bool _initialImportStarted;
     private readonly TerminalScriptCompiler _scriptCompiler;
     private readonly TerminalBackendAdapterCatalog _terminalBackends;
     private readonly OpenSessionOperations _openSessionOperations = new();
@@ -69,6 +72,12 @@ public partial class MainWindow : Window
     private IReadOnlyList<TerminalDockPaneBounds> _dockDragPaneBounds = [];
     private ApplicationHotkeyService? _hotkeyService;
     private TreeItemViewModel? _selectedTreeItem;
+    private IInputElement? _lastApplicationFocus;
+    private readonly HashSet<Guid> _highlightedTreeIds = [];
+    private Guid? _highlightAnchorId;
+    private bool _changingTreeHighlight;
+    private bool _rebuildingTree;
+    private bool _showStartPage;
     private TreeItemViewModel? _treeDragCandidate;
     private TreeItemViewModel? _treeDropIndicatorTarget;
     private Point _treeDragStart;
@@ -77,6 +86,10 @@ public partial class MainWindow : Window
     private TerminalSessionViewModel? _dockTargetSession;
     private TerminalDockEdge? _dockTargetEdge;
     private SendScriptWindow? _sendScriptWindow;
+    private DockableToolPane _serverToolPane = null!;
+    private DockableToolPane _sessionsToolPane = null!;
+    private SessionsPane _sessionsPane = null!;
+    private CancellationTokenSource? _quickSendCancellation;
     private FrameworkElement? _dockedLayoutRoot;
     private Point _sessionDragStart;
     private bool _closing;
@@ -126,6 +139,18 @@ public partial class MainWindow : Window
         CredentialProviderCatalog? credentialProviders = null,
         AutomationDirectiveCatalog? automationDirectives = null,
         TerminalBackendAdapterCatalog? terminalBackends = null)
+        : this(store, document, portable, false, credentialProviders, automationDirectives, terminalBackends)
+    {
+    }
+
+    public MainWindow(
+        IWorkspaceStore store,
+        WorkspaceDocument document,
+        bool portable,
+        bool firstRun,
+        CredentialProviderCatalog? credentialProviders = null,
+        AutomationDirectiveCatalog? automationDirectives = null,
+        TerminalBackendAdapterCatalog? terminalBackends = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _document = document ?? throw new ArgumentNullException(nameof(document));
@@ -151,7 +176,40 @@ public partial class MainWindow : Window
             PuttySessionImporter.CreateKitty(),
         ]);
         _portable = portable;
+        _firstRun = firstRun;
         InitializeComponent();
+        AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+        {
+            if (e.NewFocus is not UIElement element || element is HwndHost || SessionStrip.IsKeyboardFocusWithin || SessionNavigator.IsKeyboardFocusWithin) return;
+            if (!Sessions.Any(session => session.Host.View.IsKeyboardFocusWithin)) _lastApplicationFocus = element;
+        }));
+        WorkspaceGrid.Children.Remove(ServerPane);
+        _serverToolPane = new DockableToolPane(this, "Servers", ServerPane, ServerToolPane_Changed, bottomAllowed: false);
+        WorkspaceGrid.Children.Add(_serverToolPane.View);
+        _serverToolPane.LayoutChanged += () => SetServerTreeVisible(_serverTreeVisible, updatePane: false);
+        _sessionsPane = new SessionsPane(Sessions, session =>
+        {
+            _showStartPage = false;
+            SessionStrip.SelectedItem = session;
+            UpdateSessionVisibility();
+            QueueTerminalFocus(session);
+        });
+        _sessionsToolPane = new DockableToolPane(this, "Open sessions", _sessionsPane, SessionsToolPane_Changed);
+        ToolPaneLayout.Children.Insert(0, _sessionsToolPane.View);
+        _sessionsToolPane.LayoutChanged += ApplySessionsToolPaneSize;
+        _sessionsToolPane.ApplicationFocusChanged += element => _lastApplicationFocus = element;
+        _serverToolPane.ApplicationFocusChanged += element => _lastApplicationFocus = element;
+        Closed += (_, _) => _sessionsPane.Dispose();
+        QuickSendText.ItemsSource = Enum.GetValues<TerminalAutomationKey>()
+            .Select(TerminalAutomationKeys.DisplayName).ToArray();
+        foreach (var key in Enum.GetValues<TerminalAutomationKey>().Where(key => key >= TerminalAutomationKey.CtrlA))
+        {
+            SendKeySelector.Items.Add(new ComboBoxItem
+            {
+                Content = TerminalAutomationKeys.DisplayName(key),
+                Tag = key.ToString(),
+            });
+        }
         BuildImportMenu();
         DataContext = this;
         _automationSink = new TerminalAutomationSink(
@@ -201,6 +259,7 @@ public partial class MainWindow : Window
         {
             SessionNavigator.IsEnabled = Sessions.Count > 0;
             UpdateEmptyState();
+            RefreshStartPage();
         };
         SessionNavigator.IsEnabled = false;
         UpdateEmptyState();
@@ -212,7 +271,23 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        ApplyToolPanePreferences();
         InstallHotkeys();
+        if (_firstRun && !_initialImportStarted)
+        {
+            _initialImportStarted = true;
+            try
+            {
+                var imported = await _connectionSourceSynchronization.SynchronizeAsync(_document, new PuttySessionImporter());
+                RebuildTree();
+                StatusText.Text = $"Imported {imported.SourceImport.Profiles.Count} saved PuTTY session(s).";
+                if (imported.WorkspaceRefresh is null) await SaveWorkspaceAsync();
+            }
+            catch (Exception)
+            {
+                StatusText.Text = "Initial PuTTY import could not finish. Use Import → PuTTY saved sessions to try again.";
+            }
+        }
         var pendingCredentialDeletionCount =
             await RetryPendingCredentialDeletionsAsync();
         if (_document.ShellPreferences.WindowPlacement?.IsMaximized ??
@@ -317,7 +392,8 @@ public partial class MainWindow : Window
             profile,
             _document.Folders,
             _scriptCompiler,
-            _terminalBackends)
+            _terminalBackends,
+            ReadSavedSessionChoicesAsync)
         {
             Owner = this,
             Title = "Add server"
@@ -327,12 +403,45 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await AppendTreeAsync([], [editor.Profile]))
+        using var credential = editor.Credential;
+        if (!await CommitProfileCredentialAsync(editor, () => AppendTreeAsync([], [editor.Profile])))
         {
             return;
         }
 
         RebuildTree();
+    }
+
+    private async Task<IReadOnlyList<ConnectionSourceItem>> ReadSavedSessionChoicesAsync(CancellationToken cancellationToken)
+    {
+        var choices = new List<ConnectionSourceItem>();
+        foreach (var source in new IConnectionSource[] { new PuttySessionImporter(), PuttySessionImporter.CreateKitty() })
+        {
+            choices.Add(new ConnectionSourceItem("Default Settings", "Default Settings",
+                source.Descriptor.Id == BuiltInConnectionSourceIds.KittyRegistry ? BuiltInTerminalBackends.KittyBackendId : null,
+                "Default Settings", string.Empty, string.Empty, ConnectionProtocol.Ssh, null));
+            var result = await source.ReadAsync(cancellationToken);
+            choices.AddRange(result.Items);
+        }
+
+        return choices;
+    }
+
+    private async Task<bool> CommitProfileCredentialAsync(ProfileEditorWindow editor, Func<Task<bool>> save)
+    {
+        var result = await new ProfileCredentialCommitService(_credentialProvider)
+            .CommitAsync(editor.Profile.Id, editor.CredentialChange, editor.Credential, save);
+        if (result == ProfileCredentialCommitOutcome.Completed) return true;
+        if (result != ProfileCredentialCommitOutcome.SaveFailed)
+        {
+            AppMessageBox.Show(this,
+                result == ProfileCredentialCommitOutcome.RollbackFailed
+                    ? "The change failed and the previous stored credential could not be restored. Review the stored credential before reconnecting."
+                    : "The stored credential could not be changed. The profile was not saved.",
+                "Server properties", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        return false;
     }
 
     private async void Edit_Click(object sender, RoutedEventArgs e)
@@ -388,7 +497,8 @@ public partial class MainWindow : Window
             profile,
             _document.Folders,
             _scriptCompiler,
-            _terminalBackends)
+            _terminalBackends,
+            ReadSavedSessionChoicesAsync)
         {
             Owner = this,
             Title = title,
@@ -399,9 +509,9 @@ public partial class MainWindow : Window
         }
 
         CancelPostConnectAutomationForProfiles([profile.Id]);
-        if (!await UpdateSavedProfileAsync(
-                profile.Id,
-                editor.Profile))
+        using var credential = editor.Credential;
+        if (!await CommitProfileCredentialAsync(editor,
+                () => UpdateSavedProfileAsync(profile.Id, editor.Profile)))
         {
             RebuildTree();
             return;
@@ -412,39 +522,16 @@ public partial class MainWindow : Window
 
     private async void Duplicate_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedTreeItem?.Profile is ConnectionProfile source)
+        var ids = HighlightedTreeRoots();
+        if (ids.Count == 0) return;
+        try
         {
-            var duplicate = source.Copy();
-            duplicate.Id = Guid.NewGuid();
-            duplicate.Name = MakeUniqueProfileName(source.Name + " copy");
-            duplicate.AutoLoginEnabled = false;
-            if (!await AppendTreeAsync([], [duplicate]))
-            {
-                return;
-            }
-
-            RebuildTree();
-            return;
+            var copies = await _treeCommit.DuplicateAsync(_document, ids, null, keepParents: true);
+            RebuildTree(SearchText.Text, copies[0]);
+            SetTreeHighlights(copies);
+            StatusText.Text = $"Duplicated {copies.Count} selected item(s).";
         }
-
-        if (_selectedTreeItem?.Folder is ConnectionFolder folder)
-        {
-            var duplicate = _treeOperations.DuplicateFolderTree(
-                folder.Id,
-                _document.Folders,
-                _document.Profiles);
-            var duplicateRoot = duplicate.Folders.Single(
-                item => item.ParentId == folder.ParentId);
-            duplicateRoot.Name = MakeUniqueFolderName(folder.Name + " copy", folder.ParentId);
-            if (!await AppendTreeAsync(
-                duplicate.Folders,
-                duplicate.Profiles))
-            {
-                return;
-            }
-
-            RebuildTree();
-        }
+        catch (Exception exception) { ShowWorkspaceSaveFailure(exception); }
     }
 
     private void CopyTreeItem_Click(object sender, RoutedEventArgs e)
@@ -457,33 +544,35 @@ public partial class MainWindow : Window
 
         try
         {
-            ConnectionTreeImport copied;
-            if (_selectedTreeItem.Profile is ConnectionProfile profile)
+            var folders = new List<ConnectionFolder>();
+            var profiles = new List<ConnectionProfile>();
+            foreach (var id in HighlightedTreeRoots())
             {
-                var copiedProfile = profile.Copy();
-                copiedProfile.Id = Guid.NewGuid();
-                copiedProfile.FolderId = null;
-                copied = new ConnectionTreeImport([], [copiedProfile]);
-            }
-            else if (_selectedTreeItem.Folder is ConnectionFolder folder)
-            {
-                copied = _treeOperations.DuplicateFolderTree(
-                    folder.Id,
-                    _document.Folders,
-                    _document.Profiles);
-                var copiedRoot = copied.Folders.Single(item => item.ParentId == folder.ParentId);
-                copiedRoot.ParentId = null;
-            }
-            else
-            {
-                return;
+                if (_document.Profiles.SingleOrDefault(profile => profile.Id == id) is { } profile)
+                {
+                    var copiedProfile = profile.Copy();
+                    copiedProfile.Id = Guid.NewGuid();
+                    copiedProfile.FolderId = null;
+                    profiles.Add(copiedProfile);
+                }
+                else if (_document.Folders.SingleOrDefault(folder => folder.Id == id) is { } folder)
+                {
+                    var copied = _treeOperations.DuplicateFolderTree(
+                        folder.Id,
+                        _document.Folders,
+                        _document.Profiles);
+                    var copiedRoot = copied.Folders.Single(item => item.ParentId == folder.ParentId);
+                    copiedRoot.ParentId = null;
+                    folders.AddRange(copied.Folders);
+                    profiles.AddRange(copied.Profiles);
+                }
             }
 
-            var json = _treeExchange.ExportToJson(copied.Folders, copied.Profiles);
+            var json = _treeExchange.ExportToJson(folders, profiles);
             var data = new DataObject();
             data.SetData(TreeClipboardFormat, json);
             Clipboard.SetDataObject(data, true);
-            StatusText.Text = $"Copied {_selectedTreeItem.Name}.";
+            StatusText.Text = $"Copied {folders.Count} folder(s) and {profiles.Count} server(s).";
         }
         catch (Exception exception) when (
             exception is InvalidOperationException or InvalidDataException or ExternalException)
@@ -520,8 +609,8 @@ public partial class MainWindow : Window
             var imported = _treeExchange.ImportFromJson(json, targetFolderId);
             if (imported.Folders.Count > 0)
             {
-                var importedRoot = imported.Folders.Single(folder => folder.ParentId == targetFolderId);
-                importedRoot.Name = MakeUniqueFolderName(importedRoot.Name + " copy", targetFolderId);
+                foreach (var importedRoot in imported.Folders.Where(folder => folder.ParentId == targetFolderId))
+                    importedRoot.Name = MakeUniqueFolderName(importedRoot.Name + " copy", targetFolderId);
             }
             else
             {
@@ -551,15 +640,19 @@ public partial class MainWindow : Window
 
     private async void Delete_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedTreeItem is null)
+        var roots = HighlightedTreeRoots().ToHashSet();
+        if (roots.Count == 0)
         {
             return;
         }
 
-        var name = _selectedTreeItem.Name;
-        var description = _selectedTreeItem.Folder is null
+        var rootProfile = _document.Profiles.FirstOrDefault(profile => roots.Contains(profile.Id));
+        var rootFolder = _document.Folders.FirstOrDefault(folder => roots.Contains(folder.Id));
+        var name = rootProfile?.Name ?? rootFolder?.Name ?? string.Empty;
+        var description = rootFolder is null
             ? $"Delete server '{name}'?"
             : $"Delete folder '{name}' and every server and subfolder inside it?";
+        if (_highlightedTreeIds.Count > 1) description = $"Delete {_highlightedTreeIds.Count} highlighted items and all servers and subfolders inside selected folders?";
         if (AppMessageBox.Show(
                 this,
                 description,
@@ -570,26 +663,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        IReadOnlySet<Guid> folderIdsToDelete;
-        ConnectionProfile[] profilesToDelete;
-        if (_selectedTreeItem.Profile is { } selectedProfile)
-        {
-            folderIdsToDelete = new HashSet<Guid>();
-            profilesToDelete = [selectedProfile];
-        }
-        else if (_selectedTreeItem.Folder is { } selectedFolder)
-        {
-            folderIdsToDelete = GetDescendantFolderIds(selectedFolder.Id);
-            profilesToDelete = _document.Profiles
-                .Where(profile =>
-                    profile.FolderId is Guid id &&
-                    folderIdsToDelete.Contains(id))
-                .ToArray();
-        }
-        else
-        {
-            return;
-        }
+        var folderIdsToDelete = _document.Folders.Where(folder => roots.Contains(folder.Id))
+            .SelectMany(folder => GetDescendantFolderIds(folder.Id)).ToHashSet();
+        var profilesToDelete = _document.Profiles.Where(profile => roots.Contains(profile.Id) ||
+            profile.FolderId is Guid parent && folderIdsToDelete.Contains(parent)).ToArray();
         var forgetCredentials = false;
         if (profilesToDelete.Length > 0)
         {
@@ -836,6 +913,7 @@ public partial class MainWindow : Window
         var nmtTreeMenuItem = new MenuItem
         {
             Header = "NMT PuTTY server tree…",
+            InputGestureText = HotkeyLabel(HotkeyAction.ImportTree),
         };
         AutomationProperties.SetAutomationId(
             nmtTreeMenuItem,
@@ -1051,17 +1129,19 @@ public partial class MainWindow : Window
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
+        => await ConnectHighlightedAsync();
+
+    private async Task ConnectHighlightedAsync()
     {
-        if (_selectedTreeItem?.Profile is ConnectionProfile profile)
+        var roots = HighlightedTreeRoots().ToHashSet();
+        if (roots.Count == 0) { StatusText.Text = "Highlight a server or folder to connect."; return; }
+        if (roots.Count == 1 && _document.Profiles.SingleOrDefault(profile => roots.Contains(profile.Id)) is { } selected)
         {
-            await OpenSessionAsync(profile);
+            await OpenSessionAsync(selected);
             return;
         }
-
-        if (_selectedTreeItem?.Folder is ConnectionFolder folder)
-        {
-            await ConnectBatchAsync([], [folder.Id]);
-        }
+        await ConnectBatchAsync(_document.Profiles.Where(profile => _highlightedTreeIds.Contains(profile.Id)).Select(profile => profile.Id),
+            _document.Folders.Where(folder => roots.Contains(folder.Id)).Select(folder => folder.Id), includeDisabledExplicitSelections: true);
     }
 
     private async void ConnectChecked_Click(object sender, RoutedEventArgs e)
@@ -1117,21 +1197,33 @@ public partial class MainWindow : Window
         {
             Owner = this
         };
-        if (entry.ShowDialog() != true || entry.Credential is not { } credential)
+        if (entry.ShowDialog() != true)
         {
             return;
         }
 
         CancelPostConnectAutomationForProfiles(
             profiles.Select(profile => profile.Id));
-        using (credential)
+        using (entry.Credential)
         {
-            var result = await new CredentialBulkUpdateService(
-                    _credentialProvider)
-                .ReplaceAsync(
-                    profiles.Select(profile => profile.Id),
-                    credential);
-            PresentBulkCredentialUpdateResult(result);
+            using var transaction = await _workspaceTransactions.EnterAsync();
+            var result = await new ProfileBulkUpdateService(_credentialProvider)
+                .ApplyAsync(profiles, entry.Username, entry.Credential, SaveWorkspaceAsync);
+            if (result.Outcome == ProfileBulkUpdateOutcome.Completed)
+            {
+                StatusText.Text = $"Updated {result.UsernameCount} username(s) and {result.Credentials?.UpdatedCount ?? 0} credential(s).";
+            }
+            else if (result.Outcome == ProfileBulkUpdateOutcome.RollbackFailed)
+            {
+                AppMessageBox.Show(this, "The update failed and recovery was incomplete. Review the selected usernames and stored credentials before reconnecting.",
+                    "Update checked servers", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            else if (result.Credentials is { } credentials)
+            {
+                PresentBulkCredentialUpdateResult(credentials);
+            }
+
+            RebuildTree();
         }
     }
 
@@ -1220,18 +1312,29 @@ public partial class MainWindow : Window
         }
 
         var profile = source.Copy();
-        return await AddHostedSessionAsync(
+        var opened = await AddHostedSessionAsync(
             profile,
             host,
             true,
             sessionId,
             restoredTitle,
             includeInBroadcast);
+        if (opened)
+        {
+            using var transaction = await _workspaceTransactions.EnterAsync();
+            var previous = _document.RecentConnections;
+            _document.RecentConnections = RecentConnectionHistory.Record(previous, source,
+                _document.Profiles.Any(item => item.Id == source.Id), DateTimeOffset.UtcNow);
+            if (!await SaveWorkspaceAsync()) _document.RecentConnections = previous;
+            RefreshStartPage();
+        }
+        return opened;
     }
 
     private async Task ConnectBatchAsync(
         IEnumerable<Guid> selectedProfileIds,
-        IEnumerable<Guid> selectedFolderIds)
+        IEnumerable<Guid> selectedFolderIds,
+        bool includeDisabledExplicitSelections = false)
     {
         if (_connectingBatch)
         {
@@ -1260,7 +1363,8 @@ public partial class MainWindow : Window
                 folders,
                 profiles,
                 selectedProfileIds,
-                selectedFolderIds);
+                selectedFolderIds,
+                includeDisabledExplicitSelections);
         }
         catch (Exception exception) when (
             exception is InvalidOperationException
@@ -1372,40 +1476,9 @@ public partial class MainWindow : Window
         ConnectionProfile profile,
         bool canRelaunch)
     {
-        var configuredDelay =
-            _document.Settings.ReconnectInitialDelaySeconds;
-        if (!double.IsFinite(configuredDelay))
-        {
-            configuredDelay = 2;
-        }
-
-        var reconnectEnabled =
-            canRelaunch &&
-            profile.AutoReconnect;
         var machine = new TerminalLifecycleMachine(
-            new TerminalReconnectPolicy
-            {
-                Enabled = reconnectEnabled,
-                MaxAttempts = Math.Clamp(
-                    _document.Settings.ReconnectMaxAttempts,
-                    1,
-                    20),
-                InitialDelay = TimeSpan.FromSeconds(
-                    Math.Clamp(configuredDelay, 0.25, 60)),
-                MaximumDelay = TimeSpan.FromMinutes(5),
-                BackoffFactor = 2,
-            },
-            new TerminalExitPolicy
-            {
-                NormalExit = _document.Settings.CloseTabsOnNormalExit
-                    ? TerminalExitAction.CloseTab
-                    : TerminalExitAction.LeaveTab,
-                UnexpectedExit = reconnectEnabled
-                    ? TerminalExitAction.Reconnect
-                    : _document.Settings.CloseTabsOnUnexpectedExit
-                        ? TerminalExitAction.CloseTab
-                        : TerminalExitAction.LeaveTab,
-            });
+            TerminalReconnectSettings.ForProfile(_document.Settings, profile, canRelaunch),
+            TerminalReconnectSettings.ExitPolicy(_document.Settings, profile, canRelaunch));
         return new TerminalLifecycleCoordinator(host, machine);
     }
 
@@ -1802,6 +1875,7 @@ public partial class MainWindow : Window
                 session,
                 autoLoginEnabled,
                 configuredDelay,
+                ConnectionProfile.NormalizeStartupScriptDelaySeconds(session.Profile.StartupScriptDelaySeconds),
                 startupScript,
                 run),
             Dispatcher,
@@ -1812,6 +1886,7 @@ public partial class MainWindow : Window
         TerminalSessionViewModel session,
         bool autoLoginEnabled,
         double autoLoginDelaySeconds,
+        double startupScriptDelaySeconds,
         string startupScript,
         PostConnectAutomationRun run)
     {
@@ -1843,6 +1918,7 @@ public partial class MainWindow : Window
 
             if (!string.IsNullOrEmpty(startupScript))
             {
+                await Task.Delay(TimeSpan.FromSeconds(startupScriptDelaySeconds), run.Cancellation.Token);
                 await RunScriptForTargetsAsync(
                     [
                         new TerminalAutomationTarget(
@@ -2380,6 +2456,149 @@ public partial class MainWindow : Window
         }
     }
 
+    private void QuickSend_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !QuickSendText.IsDropDownOpen)
+        {
+            e.Handled = true;
+            QuickSend_Click(sender, e);
+        }
+    }
+
+    private void CancelQuickSend_Click(object sender, RoutedEventArgs e) => _quickSendCancellation?.Cancel();
+
+    private async void QuickSend_Click(object sender, RoutedEventArgs e)
+    {
+        if (_quickSendCancellation is not null || _closing || string.IsNullOrEmpty(QuickSendText.Text))
+        {
+            return;
+        }
+
+        var candidates = QuickSendAll.IsChecked == true
+            ? Sessions.ToArray()
+            : SessionStrip.SelectedItem is TerminalSessionViewModel selected ? [selected] : Array.Empty<TerminalSessionViewModel>();
+        var targets = candidates.Where(session => session.Host.IsAttached && session.LifecycleSnapshot.Phase == TerminalLifecyclePhase.Running && SupportsSessionAction(session, TerminalBackendAction.SendText))
+            .Select(CreateAutomationTarget).ToArray();
+        if (targets.Length == 0)
+        {
+            StatusText.Text = "Open a connected session before using Quick Send.";
+            return;
+        }
+
+        try
+        {
+            var plan = QuickSendPlan.Create(QuickSendText.Text, _scriptCompiler);
+            using var cancellation = new CancellationTokenSource();
+            _quickSendCancellation = cancellation;
+            QuickSendButton.IsEnabled = false;
+            CancelQuickSendButton.IsEnabled = true;
+            StatusText.Text = $"Quick Send running for {targets.Length} session(s)…";
+            var result = await new TerminalAutomationExecutor(_automationSink,
+                new TerminalAutomationExecutorOptions { MaximumTargets = TerminalAutomationExecutorOptions.AbsoluteMaximumTargets })
+                .ExecuteAsync(plan, targets, cancellation.Token);
+            StatusText.Text = $"Quick Send completed for {result.CompletedCount} session(s); {result.FailedCount} failed; {result.CancelledCount} cancelled.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Quick Send cancelled.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidOperationException)
+        {
+            AppMessageBox.Show(this, exception.Message, "Quick Send", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            _quickSendCancellation = null;
+            QuickSendButton.IsEnabled = true;
+            CancelQuickSendButton.IsEnabled = false;
+        }
+    }
+
+    private void ScriptReference_Click(object sender, RoutedEventArgs e) =>
+        new ScriptReferenceWindow { Owner = this }.ShowDialog();
+
+    private void CheckUpdates_Click(object sender, RoutedEventArgs e) =>
+        new UpdateCheckWindow { Owner = this }.ShowDialog();
+
+    private async void OpenSessions_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_document.ShellPreferences.SessionsToolPane.IsVisible)
+            await SaveToolPanePreferencesAsync(_document.ShellPreferences with
+            { SessionsToolPane = _document.ShellPreferences.SessionsToolPane with { IsVisible = true } });
+        _sessionsToolPane.FocusPane();
+        _sessionsPane.FocusSearch();
+    }
+
+    private async void ToggleSessionsPane_Click(object sender, RoutedEventArgs e)
+    {
+        var state = _document.ShellPreferences.SessionsToolPane;
+        await SaveToolPanePreferencesAsync(_document.ShellPreferences with { SessionsToolPane = state with { IsVisible = !state.IsVisible } });
+        if (!state.IsVisible) { _sessionsToolPane.FocusPane(); _sessionsPane.FocusSearch(); }
+    }
+
+    private async void ServerToolPane_Changed(ToolPanePreferences state) => await SaveToolPanePreferencesAsync(
+        _document.ShellPreferences with
+        {
+            ServerToolPane = state,
+            ShowSidebar = state.IsVisible,
+            SidebarWidth = state.Width,
+            SidebarPlacement = state.Dock == ToolPaneDock.Right ? SidebarPlacement.Right : SidebarPlacement.Left
+        });
+
+    private async void SessionsToolPane_Changed(ToolPanePreferences state) => await SaveToolPanePreferencesAsync(
+        _document.ShellPreferences with { SessionsToolPane = state });
+
+    private async Task SaveToolPanePreferencesAsync(ShellPreferences preferences)
+    {
+        using var transaction = await _workspaceTransactions.EnterAsync();
+        var previous = _document.ShellPreferences;
+        _document.ShellPreferences = preferences;
+        if (!await SaveWorkspaceAsync()) _document.ShellPreferences = previous;
+        ApplyShellPreferences();
+    }
+
+    private void ApplyToolPanePreferences()
+    {
+        var preferences = _document.ShellPreferences;
+        _serverToolPane.Apply((preferences.ServerToolPane ?? new ToolPanePreferences()) with
+        {
+            IsVisible = preferences.ShowSidebar,
+            Dock = preferences.SidebarPlacement == SidebarPlacement.Right ? ToolPaneDock.Right : ToolPaneDock.Left,
+            Width = preferences.SidebarWidth
+        });
+        _sessionsToolPane.Apply(preferences.SessionsToolPane);
+        ApplySessionsToolPaneSize();
+    }
+
+    private void ApplySessionsToolPaneSize()
+    {
+        var state = _sessionsToolPane.State;
+        var bottom = state.Dock == ToolPaneDock.Bottom;
+        DockPanel.SetDock(_sessionsToolPane.View, bottom ? Dock.Bottom : state.Dock == ToolPaneDock.Left ? Dock.Left : Dock.Right);
+        _sessionsToolPane.View.Width = bottom ? double.NaN : _sessionsToolPane.IsAutoHideCollapsed ? 32 : state.Width;
+        _sessionsToolPane.View.Height = bottom ? _sessionsToolPane.IsAutoHideCollapsed ? 28 : state.Height : double.NaN;
+    }
+
+    private void GettingStarted_Click(object sender, RoutedEventArgs e) =>
+        ShowHelp("Getting started", "Create a server from Server → Add server, or use Quick connect for an unsaved connection. " +
+            "Import saved PuTTY sessions from the Import menu. Double-click a server to connect.\n\n" +
+            "Drag tabs to reorder or dock them at a pane edge. Session actions include reconnect, rename, duplicate and detach. " +
+            "Use Quick Send for one command/key, or Send Script for a sequence and chosen recipients.\n\n" +
+            "Choose Appearance to customize the workspace, and Settings for session restoration and reconnect. " +
+            "Stored credentials are managed through Windows Credential Manager.");
+
+    private void FrequentlyAskedQuestions_Click(object sender, RoutedEventArgs e) =>
+        ShowHelp("Frequently asked questions", "Do I need PuTTY?\nYes. Install PuTTY or KiTTY and set its executable in Settings.\n\n" +
+            "Where are my settings?\nThe workspace path is shown in the status bar. Portable mode stores the workspace beside NMT PuTTY. " +
+            "Stored credentials stay in Windows Credential Manager.\n\n" +
+            "How do I broadcast?\nUse Quick Send with Send to all, or select recipients in Send Script. " +
+            "Choose Help → Script commands and keys for supported directives.\n\n" +
+            "How do I use MTPuTTY data?\nImport → MTPuTTY saved sessions imports endpoints and folders. " +
+            "Review credentials, arguments and scripts separately after migration.\n\n" +
+            "How do I restore sessions?\nEnable session restoration in Settings before quitting.");
+
+    private void ShowHelp(string title, string text) => new HelpWindow(title, text) { Owner = this }.ShowDialog();
+
     private async void SendSelectedKey_Click(
         object sender,
         RoutedEventArgs e)
@@ -2429,7 +2648,7 @@ public partial class MainWindow : Window
         StatusText.Text = result switch
         {
             TerminalAutomationDeliveryStatus.Delivered =>
-                $"Sent {keyName} to {session.Title}.",
+                $"Sent {TerminalAutomationKeys.DisplayName(key)} to {session.Title}.",
             TerminalAutomationDeliveryStatus.GenerationMismatch =>
                 $"{session.Title} reconnected before {keyName} was sent.",
             _ => $"{session.Title} is not available for key delivery.",
@@ -2663,20 +2882,44 @@ public partial class MainWindow : Window
         {
             Owner = this
         };
-        if (chooser.ShowDialog() != true || chooser.SelectedWindow is not { } selected)
+        if (chooser.ShowDialog() != true || chooser.SelectedWindows.Count == 0)
         {
             return;
         }
 
+        var failures = new List<string>();
+        var attachedCount = 0;
+        foreach (var selected in chooser.SelectedWindows)
+        {
+            if (_closing)
+            {
+                break;
+            }
+
+            var failure = await AttachExistingWindowAsync(selected);
+            if (failure is null)
+            {
+                attachedCount++;
+            }
+            else
+            {
+                failures.Add(selected.DisplayTitle + ": " + failure);
+            }
+        }
+
+        StatusText.Text = $"Attached {attachedCount} window(s); {failures.Count} failed.";
+        if (failures.Count > 0)
+        {
+            AppMessageBox.Show(this, string.Join(Environment.NewLine, failures), "Attach terminal windows",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task<string?> AttachExistingWindowAsync(AttachablePuttyWindow selected)
+    {
         if (Sessions.Any(session => session.Host.ProcessId == selected.ProcessId))
         {
-            AppMessageBox.Show(
-                this,
-                "That terminal process is already attached.",
-                "Attach terminal window",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
+            return "That terminal process is already attached.";
         }
 
         Process? process = null;
@@ -2695,17 +2938,13 @@ public partial class MainWindow : Window
                 Name = selected.DisplayTitle,
                 Protocol = ConnectionProtocol.Raw
             };
-            await AddHostedSessionAsync(profile, host, false);
+            return await AddHostedSessionAsync(profile, host, false)
+                ? null : "The terminal window could not be hosted.";
         }
         catch (Exception exception) when (
             exception is ArgumentException or InvalidOperationException or Win32Exception)
         {
-            AppMessageBox.Show(
-                this,
-                $"The selected terminal window could not be attached:\n\n{exception.Message}",
-                "Attach terminal window",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            return exception.Message;
         }
         finally
         {
@@ -2803,7 +3042,22 @@ public partial class MainWindow : Window
 
         try
         {
-            session.Host.ShowSystemMenu(anchor);
+            SessionStrip.SelectedItem = session;
+            var args = new RoutedEventArgs();
+            Action Scoped(Action execute) => () =>
+            {
+                if (_closing || !Sessions.Contains(session)) return;
+                SessionStrip.SelectedItem = session;
+                execute();
+            };
+            session.Host.ShowIntegratedMenu([
+                new("NMT: Duplicate tab", session.CanRelaunch, Scoped(() => DuplicateSession_Click(this, args)), "Duplicate Session"),
+                new("NMT: Reconnect", session.CanRelaunch, Scoped(() => Reconnect_Click(this, args)), "Restart Session"),
+                new("NMT: Rename tab…", true, Scoped(() => RenameSession_Click(this, args))),
+                new("NMT: Send script…", true, Scoped(() => SendScript_Click(this, args))),
+                new("NMT: Detach", session.Host.IsAttached, Scoped(() => Detach_Click(this, args))),
+                new("NMT: Close tab", true, Scoped(() => CloseSession_Click(this, args)), "Close")
+            ], anchor);
         }
         catch (InvalidOperationException)
         {
@@ -2826,9 +3080,29 @@ public partial class MainWindow : Window
     }
 
     private void FocusTerminal_Click(object sender, RoutedEventArgs e)
+        => ToggleTerminalFocus();
+
+    private bool IsTerminalFocused() => Sessions.Any(session => session.Host.IsAttached && TerminalFocusInterop.ProcessHasFocus(session.Host.ProcessId));
+
+    private void ToggleTerminalFocus()
     {
-        if (SessionStrip.SelectedItem is TerminalSessionViewModel session)
+        if (IsTerminalFocused())
         {
+            ++_terminalFocusRequestGeneration;
+            var target = _lastApplicationFocus as UIElement;
+            if (target is null || !target.IsVisible || !target.IsEnabled || !target.Focusable) target = SearchText;
+            if (Window.GetWindow(target) is { } targetWindow)
+                _ = TerminalFocusInterop.TryFocus(new WindowInteropHelper(targetWindow).Handle);
+            Keyboard.ClearFocus();
+            _ = Keyboard.Focus(target);
+        }
+        else if (SessionStrip.SelectedItem is TerminalSessionViewModel session)
+        {
+            if (Keyboard.FocusedElement is UIElement focused && focused is not HwndHost && !session.Host.View.IsKeyboardFocusWithin &&
+                !SessionStrip.IsKeyboardFocusWithin && !SessionNavigator.IsKeyboardFocusWithin)
+                _lastApplicationFocus = focused;
+            _showStartPage = false;
+            UpdateSessionVisibility();
             QueueTerminalFocus(session);
         }
     }
@@ -2961,7 +3235,8 @@ public partial class MainWindow : Window
             Sessions,
             _automationSink,
             PersistBroadcastSelectionAsync,
-            _scriptCompiler)
+            _scriptCompiler,
+            PersistBroadcastSelectionsAsync)
         {
             Owner = this
         };
@@ -2990,6 +3265,19 @@ public partial class MainWindow : Window
             include,
             CaptureOpenProfileIds,
             SaveWorkspaceAsync);
+    }
+
+    private async Task<bool> PersistBroadcastSelectionsAsync(
+        IReadOnlyDictionary<TerminalSessionViewModel, bool> selection)
+    {
+        using var transaction = await _workspaceTransactions.EnterAsync();
+        if (selection.Keys.Any(session => !Sessions.Contains(session)))
+        {
+            return false;
+        }
+
+        return await _broadcastSelectionPersistence.ApplyManyAsync(
+            selection, CaptureOpenProfileIds, SaveWorkspaceAsync);
     }
 
     private void CommandPalette_Click(
@@ -3167,9 +3455,9 @@ public partial class MainWindow : Window
                 changesPersistedState: true),
             RegisterShellCommand(
                 ShellCommandIds.SessionFocusTerminal,
-                "Focus selected terminal",
+                "Toggle application / terminal focus",
                 "Session",
-                "Return keyboard focus to the selected terminal.",
+                "Switch keyboard focus between the application and selected terminal.",
                 "console keyboard",
                 () => FocusTerminal_Click(this, new RoutedEventArgs()),
                 shortcut: HotkeyLabel(HotkeyAction.FocusTerminal),
@@ -3432,6 +3720,18 @@ public partial class MainWindow : Window
             UpdateLayoutMenuChecks();
             UpdateSessionVisibility();
         }
+
+        foreach (var session in Sessions)
+        {
+            var policy = TerminalReconnectSettings.ForProfile(_document.Settings, session.Profile, session.CanRelaunch);
+            if (!policy.Enabled && session.LifecycleSnapshot.Phase == TerminalLifecyclePhase.Reconnecting)
+            {
+                session.Coordinator.CancelCurrentOperation();
+            }
+
+            session.Coordinator.Machine.UpdatePolicies(policy,
+                TerminalReconnectSettings.ExitPolicy(_document.Settings, session.Profile, session.CanRelaunch));
+        }
     }
 
     private async void ShellSettings_Click(object sender, RoutedEventArgs e)
@@ -3608,6 +3908,7 @@ public partial class MainWindow : Window
 
     private void SessionStrip_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (e.AddedItems.Count > 0) _showStartPage = false;
         var selected =
             SessionStrip.SelectedItem as TerminalSessionViewModel;
         SynchronizeSessionNavigatorSelection(selected);
@@ -3741,6 +4042,8 @@ public partial class MainWindow : Window
         }
 
         SessionStrip.SelectedItem = selected;
+        _showStartPage = false;
+        UpdateSessionVisibility();
         QueueTerminalFocus(selected);
     }
 
@@ -3770,7 +4073,7 @@ public partial class MainWindow : Window
         if (_closing || generation != _terminalFocusRequestGeneration ||
             !ReferenceEquals(SessionStrip.SelectedItem, session) ||
             !Sessions.Contains(session) ||
-            session.LifecycleSnapshot.Phase != TerminalLifecyclePhase.Running ||
+            _showStartPage || session.LifecycleSnapshot.Phase != TerminalLifecyclePhase.Running ||
             !session.Host.IsAttached)
         {
             return;
@@ -3809,7 +4112,7 @@ public partial class MainWindow : Window
             DragDrop.DoDragDrop(
                 SessionStrip,
                 new DataObject(typeof(TerminalSessionViewModel), dragged),
-                DragDropEffects.Move);
+                DragDropEffects.Move | DragDropEffects.Copy);
         }
         finally
         {
@@ -3823,7 +4126,7 @@ public partial class MainWindow : Window
     private void SessionStrip_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetData(typeof(TerminalSessionViewModel)) is TerminalSessionViewModel
-            ? DragDropEffects.Move
+            ? (IsCopyDrop(e) ? DragDropEffects.Copy : DragDropEffects.Move)
             : DragDropEffects.None;
         e.Handled = true;
     }
@@ -3841,6 +4144,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (IsCopyDrop(e))
+        {
+            var insertionIndex = GetSessionInsertionIndex(e.OriginalSource, e);
+            if (await DuplicateDraggedSessionAsync(dragged) is { } copy)
+                await MoveSessionAsync(copy, _sessionOrderOperations.PlanDrop(Sessions.Count, Sessions.IndexOf(copy), insertionIndex));
+            e.Handled = true;
+            return;
+        }
+
         var plan = _sessionOrderOperations.PlanDrop(
             Sessions.Count,
             sourceIndex,
@@ -3855,6 +4167,16 @@ public partial class MainWindow : Window
         RoutedEventArgs e)
     {
         await MoveSelectedSessionAsync(SessionMoveDirection.Earlier);
+    }
+
+    private static bool IsCopyDrop(DragEventArgs e) => (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
+
+    private async Task<TerminalSessionViewModel?> DuplicateDraggedSessionAsync(TerminalSessionViewModel source)
+    {
+        if (!source.CanRelaunch) { StatusText.Text = "This externally owned session cannot be duplicated."; return null; }
+        var id = Guid.NewGuid();
+        return await OpenSessionAsync(source.Profile, id, includeInBroadcast: source.IncludeInBroadcast)
+            ? Sessions.FirstOrDefault(session => session.Id == id) : null;
     }
 
     private async void MoveSessionLater_Click(
@@ -3921,7 +4243,7 @@ public partial class MainWindow : Window
     private void TerminalSurface_DragOver(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(typeof(TerminalSessionViewModel)) is not TerminalSessionViewModel dragged ||
-            Sessions.Count < 2)
+            (Sessions.Count < 2 && !IsCopyDrop(e)))
         {
             ResetDockTarget();
             e.Effects = DragDropEffects.None;
@@ -3939,7 +4261,7 @@ public partial class MainWindow : Window
                 TerminalSurface.ActualHeight)
             : null;
         var target = _dockOperations.FindDropTarget(
-            dragged.Id,
+            IsCopyDrop(e) ? Guid.Empty : dragged.Id,
             point.X,
             point.Y,
             _dockDragPaneBounds,
@@ -3971,7 +4293,7 @@ public partial class MainWindow : Window
         _dockTargetSession = session;
         _dockTargetEdge = target.Value.Edge;
         ShowDockPreview(bounds, _dockTargetEdge.Value);
-        e.Effects = DragDropEffects.Move;
+        e.Effects = IsCopyDrop(e) ? DragDropEffects.Copy : DragDropEffects.Move;
         e.Handled = true;
     }
 
@@ -3992,8 +4314,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        e.Effects = await DockSessionAsync(dragged, target, edge)
-            ? DragDropEffects.Move
+        var copy = IsCopyDrop(e);
+        var dropped = copy ? await DuplicateDraggedSessionAsync(dragged) : dragged;
+        e.Effects = dropped is not null && await DockSessionAsync(dropped, target, edge)
+            ? (copy ? DragDropEffects.Copy : DragDropEffects.Move)
             : DragDropEffects.None;
         ResetDockTarget();
         e.Handled = true;
@@ -4235,6 +4559,22 @@ public partial class MainWindow : Window
 
     private void UpdateSessionVisibility()
     {
+        if (_showStartPage)
+        {
+            foreach (var session in Sessions)
+            {
+                session.Host.View.Visibility = Visibility.Hidden;
+                session.Host.SetTerminalVisible(false);
+            }
+            Grid.SetRow(EmptyState, 0);
+            Grid.SetColumn(EmptyState, 0);
+            Grid.SetRowSpan(EmptyState, Math.Max(1, TerminalSurface.RowDefinitions.Count));
+            Grid.SetColumnSpan(EmptyState, Math.Max(1, TerminalSurface.ColumnDefinitions.Count));
+            EmptyState.Visibility = Visibility.Visible;
+            Panel.SetZIndex(EmptyState, int.MaxValue);
+            RefreshStartPage();
+            return;
+        }
         var selected = SessionStrip.SelectedItem as TerminalSessionViewModel;
         if (selected is null && Sessions.Count > 0)
         {
@@ -5487,10 +5827,58 @@ public partial class MainWindow : Window
         if (EmptyState is not null)
         {
             EmptyState.Visibility =
-                Sessions.Count == 0 && _document.ShellPreferences.ShowStartPage
+                (_showStartPage || Sessions.Count == 0 && _document.ShellPreferences.ShowStartPage)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
         }
+    }
+
+    private void RefreshStartPage()
+    {
+        if (RecentConnectionsList is null) return;
+        RecentConnectionsList.ItemsSource = _document.RecentConnections.ToArray();
+        StartSessionCount.Text = $"{Sessions.Count} open session(s) · {_document.Profiles.Count} saved server(s)";
+        ResumeSessionsButton.Visibility = Sessions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void StartPage_Click(object sender, RoutedEventArgs e)
+    {
+        ++_terminalFocusRequestGeneration;
+        _showStartPage = true;
+        UpdateSessionVisibility();
+        RecentConnectionsList.Focus();
+    }
+
+    private void ResumeSessions_Click(object sender, RoutedEventArgs e)
+    {
+        _showStartPage = false;
+        UpdateSessionVisibility();
+        if (SessionStrip.SelectedItem is TerminalSessionViewModel session) QueueTerminalFocus(session);
+    }
+
+    private async void RecentConnection_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: RecentConnection recent }) return;
+        var profile = _document.Profiles.FirstOrDefault(item => item.Id == recent.ProfileId) ?? recent.CreateProfile();
+        await OpenSessionAsync(profile);
+    }
+
+    private async void ClearRecentConnections_Click(object sender, RoutedEventArgs e)
+    {
+        using var transaction = await _workspaceTransactions.EnterAsync();
+        var previous = _document.RecentConnections;
+        _document.RecentConnections = [];
+        if (!await SaveWorkspaceAsync()) _document.RecentConnections = previous;
+        RefreshStartPage();
+    }
+
+    private async void ToggleToolbar_Click(object sender, RoutedEventArgs e)
+    {
+        using var transaction = await _workspaceTransactions.EnterAsync();
+        var previous = _document.ShellPreferences;
+        _document.ShellPreferences = previous with { ShowToolbar = !previous.ShowToolbar };
+        if (!await SaveWorkspaceAsync()) _document.ShellPreferences = previous;
+        ApplyShellPreferences();
     }
 
     private void ServerTree_SelectedItemChanged(
@@ -5498,7 +5886,57 @@ public partial class MainWindow : Window
         RoutedPropertyChangedEventArgs<object> e)
     {
         _selectedTreeItem = e.NewValue as TreeItemViewModel;
+        if (!_rebuildingTree && !_changingTreeHighlight && _selectedTreeItem is { } item)
+            HighlightTreeItem(item, Keyboard.Modifiers.HasFlag(ModifierKeys.Control), Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         UpdateTreeSelectionActions();
+    }
+
+    private static Guid TreeItemId(TreeItemViewModel item) => item.Folder?.Id ?? item.Profile!.Id;
+
+    private IReadOnlyList<Guid> HighlightedTreeRoots() => TreeSelectionOperations.Roots(
+        _highlightedTreeIds,
+        _document.Folders, _document.Profiles);
+
+    private void SetTreeHighlights(IEnumerable<Guid> ids)
+    {
+        _highlightedTreeIds.Clear();
+        _highlightedTreeIds.UnionWith(ids);
+        foreach (var node in EnumerateTreeNodes(TreeRoots)) node.IsHighlighted = _highlightedTreeIds.Contains(TreeItemId(node));
+    }
+
+    private IEnumerable<TreeItemViewModel> VisibleTreeNodes(IEnumerable<TreeItemViewModel> roots)
+    {
+        foreach (var node in roots)
+        {
+            yield return node;
+            if (node.IsExpanded)
+                foreach (var child in VisibleTreeNodes(node.Children)) yield return child;
+        }
+    }
+
+    private void HighlightTreeItem(TreeItemViewModel item, bool control, bool shift)
+    {
+        var id = TreeItemId(item);
+        if (shift && _highlightAnchorId is Guid anchor)
+        {
+            var visible = VisibleTreeNodes(TreeRoots).Select(TreeItemId).ToList();
+            var start = visible.IndexOf(anchor);
+            var end = visible.IndexOf(id);
+            if (start >= 0 && end >= 0)
+            {
+                var range = visible.Skip(Math.Min(start, end)).Take(Math.Abs(end - start) + 1);
+                SetTreeHighlights(control ? _highlightedTreeIds.Concat(range).ToArray() : range);
+                return;
+            }
+        }
+        if (!control) SetTreeHighlights([id]);
+        else
+        {
+            var next = _highlightedTreeIds.ToHashSet();
+            if (!next.Add(id)) next.Remove(id);
+            SetTreeHighlights(next);
+        }
+        _highlightAnchorId = id;
     }
 
     private void UpdateTreeSelectionActions()
@@ -5641,20 +6079,64 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void ServerTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private async void ServerTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _treeDragStart = e.GetPosition(ServerTree);
-        _treeDragCandidate = GetTreeItem(e.OriginalSource);
+        _treeDragCandidate = null;
+        if (e.OriginalSource is not DependencyObject source ||
+            FindVisualAncestor<ToggleButton>(source) is not null ||
+            GetTreeViewItem(source) is not { DataContext: TreeItemViewModel item } container)
+        {
+            return;
+        }
+
+        _treeDragCandidate = item;
+        var modifiers = Keyboard.Modifiers;
+        HighlightTreeItem(item, modifiers.HasFlag(ModifierKeys.Control), modifiers.HasFlag(ModifierKeys.Shift));
+        _changingTreeHighlight = true;
+        try
+        {
+            container.IsSelected = true;
+            _ = container.Focus();
+        }
+        finally
+        {
+            _changingTreeHighlight = false;
+        }
+        e.Handled = true;
+
+        // The preview handler consumes the input to manage tree selection.
+        if (e.ClickCount != 2 || modifiers != ModifierKeys.None)
+        {
+            return;
+        }
+
+        _treeDragCandidate = null;
+        if (item.Profile is ConnectionProfile profile)
+        {
+            await OpenSessionAsync(profile);
+        }
+        else if (container.HasItems)
+        {
+            container.SetCurrentValue(TreeViewItem.IsExpandedProperty, !container.IsExpanded);
+        }
     }
 
     private void ServerTree_PreviewMouseRightButtonDown(
         object sender,
         MouseButtonEventArgs e)
     {
-        _ = sender;
-        _ = TreeContextMenuSelection.TrySelectItem(
-            ServerTree,
-            e.OriginalSource);
+        if (GetTreeItem(e.OriginalSource) is { } item && !_highlightedTreeIds.Contains(TreeItemId(item)))
+            HighlightTreeItem(item, false, false);
+        _changingTreeHighlight = true;
+        try
+        {
+            _ = sender;
+            _ = TreeContextMenuSelection.TrySelectItem(
+                ServerTree,
+                e.OriginalSource);
+        }
+        finally { _changingTreeHighlight = false; }
     }
 
     private void ServerTree_MouseMove(object sender, MouseEventArgs e)
@@ -5678,7 +6160,7 @@ public partial class MainWindow : Window
             DragDrop.DoDragDrop(
                 ServerTree,
                 new DataObject(typeof(TreeItemViewModel), dragged),
-                DragDropEffects.Move);
+                DragDropEffects.Move | DragDropEffects.Copy);
         }
         finally
         {
@@ -5698,7 +6180,7 @@ public partial class MainWindow : Window
         var action = ResolveTreeDropAction(dragged, e.OriginalSource, e);
         SetTreeDropIndicator(action);
         e.Effects = action is not null
-            ? DragDropEffects.Move
+            ? (IsCopyDrop(e) ? DragDropEffects.Copy : DragDropEffects.Move)
             : DragDropEffects.None;
         e.Handled = true;
     }
@@ -5726,10 +6208,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        var moved = await ReorderTreeItemAsync(dragged, action);
+        var copy = IsCopyDrop(e);
+        var moved = copy ? await DuplicateTreeDropAsync(dragged, action) : await ReorderTreeItemAsync(dragged, action);
 
         e.Effects = moved
-            ? DragDropEffects.Move
+            ? (copy ? DragDropEffects.Copy : DragDropEffects.Move)
             : DragDropEffects.None;
         e.Handled = true;
     }
@@ -5750,9 +6233,9 @@ public partial class MainWindow : Window
                 null);
         }
 
-        if (ReferenceEquals(dragged, target) ||
+        if (!IsCopyDrop(e) && (ReferenceEquals(dragged, target) ||
             (dragged.Folder?.Id ?? dragged.Profile?.Id) ==
-            (target.Folder?.Id ?? target.Profile?.Id))
+            (target.Folder?.Id ?? target.Profile?.Id)))
         {
             return null;
         }
@@ -5770,11 +6253,11 @@ public partial class MainWindow : Window
             var destinationFolderId = placement == TreeDropPlacement.Inside
                 ? targetFolder.Id
                 : targetFolder.ParentId;
-            var canMove = placement == TreeDropPlacement.Inside
+            var canMove = IsCopyDrop(e) || (placement == TreeDropPlacement.Inside
                 ? CanMoveTreeItemTo(dragged, destinationFolderId)
                 : CanManuallyMoveTreeItemTo(
                     dragged,
-                    destinationFolderId);
+                    destinationFolderId));
             return canMove
                 ? new TreeDropAction(
                     target,
@@ -5789,7 +6272,7 @@ public partial class MainWindow : Window
         if (target.Profile is ConnectionProfile targetProfile)
         {
             var destinationFolderId = targetProfile.FolderId;
-            if (!CanManuallyMoveTreeItemTo(
+            if (!IsCopyDrop(e) && !CanManuallyMoveTreeItemTo(
                     dragged,
                     destinationFolderId))
             {
@@ -5909,6 +6392,21 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task<bool> DuplicateTreeDropAsync(TreeItemViewModel item, TreeDropAction action)
+    {
+        try
+        {
+            var ids = _highlightedTreeIds.Contains(TreeItemId(item)) ? HighlightedTreeRoots() : [TreeItemId(item)];
+            var copies = await _treeCommit.DuplicateAsync(_document, ids, action.DestinationFolderId,
+                action.RelativeItemId, action.Placement == TreeDropPlacement.After);
+            RebuildTree(SearchText.Text, copies[0]);
+            SetTreeHighlights(copies);
+            StatusText.Text = $"Copied {copies.Count} item(s).";
+            return true;
+        }
+        catch (Exception exception) { ShowWorkspaceSaveFailure(exception); return false; }
+    }
+
     private bool CanMoveTreeItemTo(
         TreeItemViewModel item,
         Guid? targetFolderId)
@@ -6004,33 +6502,13 @@ public partial class MainWindow : Window
     }
 
     private TreeViewItem? GetTreeViewItem(object originalSource)
-    {
-        return originalSource is DependencyObject dependencyObject
-            ? ItemsControl.ContainerFromElement(
-                ServerTree,
-                dependencyObject) as TreeViewItem
-            : null;
-    }
+        => TreeContextMenuSelection.FindItem(ServerTree, originalSource);
 
     private static FrameworkElement GetTreeItemHeaderSurface(
         TreeViewItem item)
     {
         return item.Template.FindName("HeaderSurface", item) as
             FrameworkElement ?? item;
-    }
-
-    private async void ServerTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (_selectedTreeItem is null)
-        {
-            return;
-        }
-
-        if (_selectedTreeItem.Profile is ConnectionProfile profile)
-        {
-            await OpenSessionAsync(profile);
-            e.Handled = true;
-        }
     }
 
     private void SearchText_Changed(object sender, TextChangedEventArgs e)
@@ -6042,6 +6520,8 @@ public partial class MainWindow : Window
         string? filter = null,
         Guid? selectedItemId = null)
     {
+        _rebuildingTree = true;
+        selectedItemId ??= _selectedTreeItem is { } current ? TreeItemId(current) : null;
         UpdateTreeSortOrder();
         TreeRoots.Clear();
         var foldersByParent = _document.Folders
@@ -6087,7 +6567,12 @@ public partial class MainWindow : Window
         }
 
         RefreshBatchSelection();
+        _highlightedTreeIds.IntersectWith(EnumerateTreeNodes(TreeRoots).Select(TreeItemId));
+        if (_highlightedTreeIds.Count == 0 && selectedItemId is Guid selectedId) _highlightedTreeIds.Add(selectedId);
+        SetTreeHighlights(_highlightedTreeIds.ToArray());
+        _rebuildingTree = false;
         UpdateTreeSelectionActions();
+        RefreshStartPage();
     }
 
     private HashSet<Guid> GetFolderAndAncestorIds(Guid? folderId)
@@ -6566,6 +7051,7 @@ public partial class MainWindow : Window
             SetServerTreeVisible(true);
         }
 
+        _serverToolPane.FocusPane();
         ServerTree.Focus();
     }
 
@@ -6574,8 +7060,12 @@ public partial class MainWindow : Window
         SetServerTreeVisible(!_serverTreeVisible);
     }
 
-    private void SetServerTreeVisible(bool visible)
+    private void SetServerTreeVisible(bool visible, bool updatePane = true)
     {
+        if (_serverToolPane is not null && updatePane && _serverToolPane.State.IsVisible != visible)
+            _serverToolPane.Apply(_serverToolPane.State with { IsVisible = visible });
+        var docked = visible && (_serverToolPane is null || _serverToolPane.State.Mode != ToolPaneMode.Floating);
+        var autoHidden = _serverToolPane?.IsAutoHideCollapsed == true;
         var sidebarOnRight =
             _document.ShellPreferences.SidebarPlacement == SidebarPlacement.Right;
         var sidebarColumn = sidebarOnRight ? TerminalColumn : ServerColumn;
@@ -6591,23 +7081,27 @@ public partial class MainWindow : Window
         _serverTreeVisible = visible;
         ServerColumn.MinWidth = 0;
         TerminalColumn.MinWidth = 0;
-        sidebarColumn.MinWidth = visible
-            ? ShellPreferencesNormalizer.MinimumSidebarWidth
+        sidebarColumn.MinWidth = docked
+            ? autoHidden ? 32 : ShellPreferencesNormalizer.MinimumSidebarWidth
             : 0;
-        sidebarColumn.Width = visible
-            ? new GridLength(Math.Max(
+        sidebarColumn.Width = docked
+            ? new GridLength(autoHidden ? 32 : Math.Max(
                 ShellPreferencesNormalizer.MinimumSidebarWidth,
                 _lastServerTreeWidth))
             : new GridLength(0);
         contentColumn.Width = new GridLength(1, GridUnitType.Star);
-        ServerSplitterColumn.Width = visible ? new GridLength(5) : new GridLength(0);
-        ServerPane.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        ServerSplitter.Visibility = ServerPane.Visibility;
+        ServerSplitterColumn.Width = docked && !autoHidden ? new GridLength(5) : new GridLength(0);
+        ServerSplitter.Visibility = docked && !autoHidden ? Visibility.Visible : Visibility.Collapsed;
         ShowServerTreeMenu.IsChecked = visible;
     }
 
     private void ApplyShellPreferences()
     {
+        var bottomTabs = _document.ShellPreferences.TabPlacement == SessionTabPlacement.Bottom;
+        Grid.SetRow(SessionHeader, bottomTabs ? 1 : 0);
+        Grid.SetRow(TerminalSurface, bottomTabs ? 0 : 1);
+        TerminalPane.RowDefinitions[0].Height = bottomTabs ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        TerminalPane.RowDefinitions[1].Height = bottomTabs ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
         _document.ShellPreferences = ShellPreferencesNormalizer.Normalize(
             _document.ShellPreferences);
         var preferences = _document.ShellPreferences;
@@ -6628,7 +7122,7 @@ public partial class MainWindow : Window
 
         var sidebarOnRight =
             preferences.SidebarPlacement == SidebarPlacement.Right;
-        Grid.SetColumn(ServerPane, sidebarOnRight ? 2 : 0);
+        Grid.SetColumn(_serverToolPane.View, sidebarOnRight ? 2 : 0);
         Grid.SetColumn(ServerSplitter, 1);
         Grid.SetColumn(TerminalPane, sidebarOnRight ? 0 : 2);
         ServerPane.Margin = sidebarOnRight
@@ -6641,7 +7135,9 @@ public partial class MainWindow : Window
             ShellPreferencesNormalizer.MaximumSidebarWidth);
         _serverTreeVisible = false;
         SetServerTreeVisible(preferences.ShowSidebar);
+        ApplyToolPanePreferences();
         UpdateEmptyState();
+        RefreshStartPage();
     }
 
     private void RebuildToolbarActions()
@@ -7057,7 +7553,22 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)
+        if (ServerTree.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.A)
+        {
+            SetTreeHighlights(VisibleTreeNodes(TreeRoots).Select(TreeItemId).ToArray());
+            e.Handled = true;
+        }
+        else if (ServerTree.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Space && _selectedTreeItem is { } highlighted)
+        {
+            HighlightTreeItem(highlighted, control: true, shift: false);
+            e.Handled = true;
+        }
+        else if (ServerTree.IsKeyboardFocusWithin && Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Enter)
+        {
+            Connect_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)
             && e.Key == Key.OemComma)
         {
             ShellSettings_Click(sender, e);
@@ -7075,11 +7586,6 @@ public partial class MainWindow : Window
                  e.Key == Key.V)
         {
             PasteTreeItem_Click(sender, e);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.F2)
-        {
-            Edit_Click(sender, e);
             e.Handled = true;
         }
         else if (e.Key == Key.Delete && ServerTree.IsKeyboardFocusWithin)
@@ -7101,7 +7607,8 @@ public partial class MainWindow : Window
             _hotkeyService = new ApplicationHotkeyService(
                 Dispatcher,
                 OwnsHotkeyForegroundProcess,
-                ExecuteHotkey);
+                ExecuteHotkey,
+                action => action != HotkeyAction.TerminalMenu || IsTerminalFocused());
             _hotkeyService.UpdateBindings(_document.Settings.Hotkeys);
             _hotkeyService.Install();
         }
@@ -7118,7 +7625,7 @@ public partial class MainWindow : Window
         if (HotkeyForegroundScope.IsApplicationProcess(
                 processId,
                 unchecked((uint)Environment.ProcessId),
-                IsActive))
+                IsActive || _serverToolPane.IsFloatingWindowActive || _sessionsToolPane.IsFloatingWindowActive))
         {
             return true;
         }
@@ -7158,7 +7665,7 @@ public partial class MainWindow : Window
                 FocusServerTree_Click(this, eventArgs);
                 break;
             case HotkeyAction.FocusTerminal:
-                FocusTerminal_Click(this, eventArgs);
+                ToggleTerminalFocus();
                 break;
             case HotkeyAction.CloseSession:
                 CloseSession_Click(this, eventArgs);
@@ -7178,6 +7685,36 @@ public partial class MainWindow : Window
             case HotkeyAction.ConnectChecked:
                 ConnectChecked_Click(this, eventArgs);
                 break;
+            case HotkeyAction.NewServer: AddServer_Click(this, eventArgs); break;
+            case HotkeyAction.NewFolder: AddFolder_Click(this, eventArgs); break;
+            case HotkeyAction.ServerProperties: Edit_Click(this, eventArgs); break;
+            case HotkeyAction.DuplicateServer: Duplicate_Click(this, eventArgs); break;
+            case HotkeyAction.RenameSession: RenameSession_Click(this, eventArgs); break;
+            case HotkeyAction.AttachWindows: AttachPuttyWindow_Click(this, eventArgs); break;
+            case HotkeyAction.DetachSession: Detach_Click(this, eventArgs); break;
+            case HotkeyAction.TerminalSettings: TerminalSettings_Click(this, eventArgs); break;
+            case HotkeyAction.TerminalMenu:
+                if (SessionStrip.SelectedItem is TerminalSessionViewModel selected && IsTerminalFocused())
+                {
+                    var point = selected.Host.View.PointToScreen(new Point(24, 24));
+                    ShowPuttySystemMenu(selected, new NativeMenuAnchor((int)point.X, (int)point.Y));
+                }
+                break;
+            case HotkeyAction.FindSession: OpenSessions_Click(this, eventArgs); break;
+            case HotkeyAction.FocusQuickSend:
+                Toolbar.Visibility = Visibility.Visible;
+                QuickSendText.Focus();
+                break;
+            case HotkeyAction.ToggleToolbar: ToggleToolbar_Click(this, eventArgs); break;
+            case HotkeyAction.StartPage: StartPage_Click(this, eventArgs); break;
+            case HotkeyAction.Settings: Settings_Click(this, eventArgs); break;
+            case HotkeyAction.Help: GettingStarted_Click(this, eventArgs); break;
+            case HotkeyAction.ConnectSelected: Connect_Click(this, eventArgs); break;
+            case HotkeyAction.DeleteServers: Delete_Click(this, eventArgs); break;
+            case HotkeyAction.ImportTree: ImportTree_Click(this, eventArgs); break;
+            case HotkeyAction.ExportTree: ExportTree_Click(this, eventArgs); break;
+            case HotkeyAction.UpdateCheckedServers: SetCheckedCredentials_Click(this, eventArgs); break;
+            case HotkeyAction.ToggleSessionsPane: ToggleSessionsPane_Click(this, eventArgs); break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(action), action, null);
         }
@@ -7185,6 +7722,19 @@ public partial class MainWindow : Window
 
     private void UpdateHotkeyLabels()
     {
+        ConnectHighlightedMenu.InputGestureText = string.IsNullOrEmpty(HotkeyLabel(HotkeyAction.ConnectSelected)) ? "Enter" : HotkeyLabel(HotkeyAction.ConnectSelected);
+        DeleteServersMenu.InputGestureText = string.IsNullOrEmpty(HotkeyLabel(HotkeyAction.DeleteServers)) ? "Delete" : HotkeyLabel(HotkeyAction.DeleteServers);
+        ExportServersMenu.InputGestureText = HotkeyLabel(HotkeyAction.ExportTree);
+        SetCheckedCredentialsMenu.InputGestureText = HotkeyLabel(HotkeyAction.UpdateCheckedServers);
+        ToggleSessionsPaneMenu.InputGestureText = HotkeyLabel(HotkeyAction.ToggleSessionsPane);
+        BuildImportMenu();
+        NewServerMenu.InputGestureText = HotkeyLabel(HotkeyAction.NewServer);
+        NewFolderMenu.InputGestureText = HotkeyLabel(HotkeyAction.NewFolder);
+        EditTreeItemMenu.InputGestureText = HotkeyLabel(HotkeyAction.ServerProperties);
+        DuplicateTreeItemMenu.InputGestureText = HotkeyLabel(HotkeyAction.DuplicateServer);
+        RenameSessionMenu.InputGestureText = HotkeyLabel(HotkeyAction.RenameSession);
+        TerminalSettingsMenu.InputGestureText = HotkeyLabel(HotkeyAction.TerminalSettings);
+        DetachSessionMenu.InputGestureText = HotkeyLabel(HotkeyAction.DetachSession);
         CommandPaletteMenu.InputGestureText =
             HotkeyLabel(HotkeyAction.CommandPalette);
         NextSessionMenu.InputGestureText = HotkeyLabel(HotkeyAction.NextSession);
@@ -7226,7 +7776,9 @@ public partial class MainWindow : Window
         }
 
         _shutdownCommitted = true;
-        Close();
+        // A store may finish synchronously. Let this Closing event unwind
+        // before raising the final, committed close.
+        _ = Dispatcher.BeginInvoke(Close);
     }
 
     private async Task<bool> TryShutdownAsync()
@@ -7321,6 +7873,7 @@ public partial class MainWindow : Window
         }
 
         var sessionsById = Sessions.ToDictionary(session => session.Id);
+        _quickSendCancellation?.Cancel();
         CancelAllPostConnectAutomation();
         var cleanedSessions = new List<TerminalSessionViewModel>();
         var cleanupFailures = new List<string>();

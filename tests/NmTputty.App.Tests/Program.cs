@@ -42,8 +42,9 @@ internal static class Program
     private static readonly WindowProcedureCallback WindowProcedure = HandleWindowMessage;
 
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args is ["--feature-views", var desktopName]) return FeatureViewScenarios.RunChild(desktopName);
         RunExecutableResolverTests();
         RunTerminalBackendAdapterTests();
         RunConnectionProtocolPresentationTests();
@@ -446,6 +447,21 @@ internal static class Program
                 "Escape delivery did not revalidate its message boundary.");
             Console.WriteLine(
                 "PASS Escape uses PuTTY's direct control path");
+            foreach (var key in Enum.GetValues<TerminalAutomationKey>())
+            {
+                if (!TerminalAutomationKeys.TryGetControlCharacter(key, out var controlCharacter))
+                {
+                    continue;
+                }
+
+                var before = ReceivedKeys.Count;
+                messenger.SendKey(key);
+                var received = ReceivedKeys.Skip(before).Single();
+                Assert(received.Message == WmImeChar && received.VirtualKey == controlCharacter && received.Data == 0,
+                    $"Control macro {key} did not deliver its exact targeted control byte.");
+            }
+
+            Console.WriteLine("PASS named Ctrl macros deliver exact targeted control bytes");
 
             var lineEndingMessageStart = ReceivedNativeMessages.Count;
             using (var nativeHost = new RecordingTerminalHost(window))
@@ -543,6 +559,7 @@ internal static class Program
                     TerminalAutomationKey.F12).VirtualKey == 0x7B,
                 "F12 virtual-key mapping changed.");
             Console.WriteLine("PASS function-key automation maps to Win32 virtual keys");
+            FeatureViewScenarios.RunAll();
             Console.WriteLine("All app adapter checks passed.");
             return 0;
         }
@@ -2445,6 +2462,13 @@ internal static class Program
             focus.Action == HotkeyAction.FocusTerminal,
             "The normalized terminal-focus hotkey was not routed.");
 
+        router.UpdateBindings(new Dictionary<HotkeyAction, string> { [HotkeyAction.TerminalMenu] = "WinMenu" });
+        var textMenu = router.Route(HotkeyInputMessage.KeyDown, 0x5D, HotkeyModifiers.None, true, false, _ => false);
+        Assert(!textMenu.Consume && textMenu.Action is null, "Apps was stolen from application text controls.");
+        var terminalMenu = router.Route(HotkeyInputMessage.KeyDown, 0x5D, HotkeyModifiers.None, true, false, _ => true);
+        Assert(terminalMenu.Consume && terminalMenu.Action == HotkeyAction.TerminalMenu, "Apps did not route for a terminal.");
+        Assert(HotkeyVirtualKeyMapper.TryGet("Apps", out var appsKey) && appsKey == 0x5D, "Apps virtual key mapping is missing.");
+
         Assert(
             HotkeyVirtualKeyMapper.TryGet("F24", out var functionKey) &&
             functionKey == 0x87 &&
@@ -2679,6 +2703,25 @@ internal static class Program
             "An exceptional script-target save did not roll back safely.");
         Console.WriteLine(
             "PASS script broadcast selection saves or rolls back atomically");
+        using var secondHost = new RecordingTerminalHost();
+        var second = new TerminalSessionViewModel(new ConnectionProfile(), "Other target", secondHost,
+            new TerminalLifecycleCoordinator(new NoOpLifecycleAdapter()));
+        var selection = new Dictionary<TerminalSessionViewModel, bool> { [session] = true, [second] = false };
+        var saveCount = 0;
+        var bulkFailed = persistence.ApplyManyAsync(selection, () => { }, () =>
+        {
+            saveCount++;
+            Assert(session.IncludeInBroadcast && !second.IncludeInBroadcast,
+                "Bulk selection was not captured as one state.");
+            return Task.FromResult(false);
+        }).GetAwaiter().GetResult();
+        Assert(!bulkFailed && !session.IncludeInBroadcast && second.IncludeInBroadcast && saveCount == 1,
+            "Failed bulk target selection did not restore every recipient in one transaction.");
+        var bulkSaved = persistence.ApplyManyAsync(selection, () => { }, () => Task.FromResult(true))
+            .GetAwaiter().GetResult();
+        Assert(bulkSaved && session.IncludeInBroadcast && !second.IncludeInBroadcast,
+            "Successful bulk target selection was lost.");
+        Console.WriteLine("PASS bulk script-target selection saves once and restores every target on failure");
     }
 
     private static IntPtr HandleWindowMessage(
@@ -3057,7 +3100,7 @@ internal static class Program
         }
     }
 
-    private sealed class RecordingTerminalBackendAdapter(
+    internal sealed class RecordingTerminalBackendAdapter(
         TerminalBackendDescriptor descriptor,
         string suggestedExecutableFileName)
         : ITerminalBackendAdapter
@@ -3099,6 +3142,7 @@ internal static class Program
         public ConnectionProfile? LastPreviewProfile { get; private set; }
 
         public string PreviewResult { get; init; } = "custom-preview";
+        public string? LaunchExecutableOverride { get; init; }
 
         public string BuildLaunchPreview(ConnectionProfile profile)
         {
@@ -3115,7 +3159,7 @@ internal static class Program
             CreateCount++;
             LastExecutablePath = executablePath;
             LastProfile = profile;
-            return new PuttyHost(executablePath, []);
+            return new PuttyHost(LaunchExecutableOverride ?? executablePath, []);
         }
 
         public ILifecycleTerminalHost AttachExisting(
