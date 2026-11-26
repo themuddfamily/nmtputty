@@ -82,6 +82,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        ThemeService.StopWatchingSystemTheme();
         _instanceCoordinator?.Dispose();
         _instanceCoordinator = null;
         base.OnExit(e);

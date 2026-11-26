@@ -21,6 +21,22 @@ internal static class ThemeResourceScenarios
 
     public static void Run(Application application)
     {
+        // Deterministic regardless of the test machine's contrast setting.
+        var liveProbe = ThemeService.HighContrastProbe;
+        ThemeService.HighContrastProbe = () => false;
+        try
+        {
+            RunResources(application);
+            RunHighContrast(application);
+        }
+        finally
+        {
+            ThemeService.HighContrastProbe = liveProbe;
+        }
+    }
+
+    private static void RunResources(Application application)
+    {
         string[] semanticKeys =
         [
             "OnAccentBrush", "TerminalBackdropBrush", "SelectionBrush",
@@ -115,6 +131,54 @@ internal static class ThemeResourceScenarios
         ThemeService.Apply("Light");
         Console.WriteLine("PASS theme resources merge from Themes/ and ThemeService applies semantic tokens");
     }
+
+    private static void RunHighContrast(Application application)
+    {
+        var mapped = ThemeService.ResolveResources("Dark", null, highContrast: true, systemDark: true);
+        Check(
+            ThemeService.BrushKeys.All(mapped.ContainsKey) &&
+            mapped["TextBrush"] == Hex(SystemColors.WindowTextColor) &&
+            mapped["WindowBrush"] == Hex(SystemColors.WindowColor) &&
+            mapped["AccentBrush"] == Hex(SystemColors.HighlightColor) &&
+            mapped["OnAccentBrush"] == Hex(SystemColors.HighlightTextColor) &&
+            mapped["FocusRingBrush"] == Hex(SystemColors.HighlightColor) &&
+            mapped["DisabledTextBrush"] == Hex(SystemColors.GrayTextColor),
+            "High contrast did not map the brush tokens to SystemColors.");
+
+        var originalProbe = ThemeService.HighContrastProbe;
+        try
+        {
+            ThemeService.HighContrastProbe = () => true;
+            ThemeService.Apply("Dark");
+            Check(
+                ThemeService.IsWatchingSystemTheme,
+                "ThemeService is not listening for high-contrast changes.");
+            Check(
+                BrushColor(application, "TextBrush") == Hex(SystemColors.WindowTextColor),
+                "Applying a theme under high contrast did not use SystemColors.");
+
+            // Simulate Windows turning high contrast off at runtime.
+            ThemeService.HighContrastProbe = () => false;
+            ThemeService.RefreshFromSystem();
+            Check(
+                BrushColor(application, "WindowBrush") == ThemeService.DarkPalette.Window,
+                "Leaving high contrast did not restore the requested theme.");
+        }
+        finally
+        {
+            ThemeService.HighContrastProbe = originalProbe;
+            ThemeService.StopWatchingSystemTheme();
+        }
+
+        Check(
+            !ThemeService.IsWatchingSystemTheme,
+            "ThemeService did not unsubscribe from system theme events.");
+        ThemeService.Apply("Light");
+        ThemeService.StopWatchingSystemTheme();
+        Console.WriteLine("PASS high contrast maps tokens to SystemColors and follows runtime changes");
+    }
+
+    private static string Hex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
 
     public static void RunWindows()
     {

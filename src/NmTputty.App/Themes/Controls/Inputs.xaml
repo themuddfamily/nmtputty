@@ -38,6 +38,15 @@
                             <Setter TargetName="ItemBorder"
                                     Property="Background"
                                     Value="{DynamicResource SelectionBrush}" />
+                            <Setter TargetName="ItemBorder"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="ItemBorder"
+                                    Property="BorderThickness"
+                                    Value="1" />
+                            <Setter TargetName="ItemBorder"
+                                    Property="Padding"
+                                    Value="8,5" />
                         </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="ItemBorder"

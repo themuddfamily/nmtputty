@@ -77,6 +77,15 @@
                             <Setter TargetName="ItemSurface"
                                     Property="Background"
                                     Value="{DynamicResource SelectionBrush}" />
+                            <Setter TargetName="ItemSurface"
+                                    Property="BorderBrush"
+                                    Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="ItemSurface"
+                                    Property="BorderThickness"
+                                    Value="1" />
+                            <Setter TargetName="ItemSurface"
+                                    Property="Padding"
+                                    Value="8,6" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="ItemSurface"
