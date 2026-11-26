@@ -3086,14 +3086,19 @@ public partial class MainWindow : Window
 
     private void ToggleTerminalFocus()
     {
-        if (IsTerminalFocused())
+        // Invoking the command from the shell can activate it before the
+        // click handler runs. Logical focus still identifies the terminal.
+        var logicalFocus = FocusManager.GetFocusedElement(this);
+        if (IsTerminalFocused() || Sessions.Any(session =>
+                session.Host.IsAttached && ReferenceEquals(session.Host.View, logicalFocus)))
         {
             ++_terminalFocusRequestGeneration;
             var target = _lastApplicationFocus as UIElement;
             if (target is null || !target.IsVisible || !target.IsEnabled || !target.Focusable) target = SearchText;
-            if (Window.GetWindow(target) is { } targetWindow)
-                _ = TerminalFocusInterop.TryFocus(new WindowInteropHelper(targetWindow).Handle);
             Keyboard.ClearFocus();
+            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(target), target);
+            if (Window.GetWindow(target) is { } targetWindow)
+                _ = TerminalFocusInterop.TryFocus(new WindowInteropHelper(targetWindow).Handle, activate: true);
             _ = Keyboard.Focus(target);
         }
         else if (SessionStrip.SelectedItem is TerminalSessionViewModel session)

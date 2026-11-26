@@ -53,7 +53,7 @@ internal static class TerminalFocusInterop
             attached);
     }
 
-    public static bool TryFocus(IntPtr window)
+    public static bool TryFocus(IntPtr window, bool activate = false)
     {
         if (window == IntPtr.Zero || !IsWindow(window))
         {
@@ -81,6 +81,11 @@ internal static class TerminalFocusInterop
                 {
                     return false;
                 }
+            }
+
+            if (activate)
+            {
+                _ = SetActiveWindow(window);
             }
 
             _ = SetFocus(window);
@@ -127,6 +132,9 @@ internal static class TerminalFocusInterop
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetFocus(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetActiveWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetFocus();

@@ -114,30 +114,6 @@ $env:NMT_VELOPACK_SIGN_PARAMS = '<signtool arguments>'
 The installer creates a Start-menu shortcut and uses per-user installed
 storage; it does not bundle PuTTY or copy the portable marker.
 
-## PuTTY cursor focus in tabs
-
-Stock PuTTY 0.85 checks whether its own window is in the foreground. In a tab,
-NmTputty owns the foreground window and PuTTY can receive keystrokes while
-showing a hollow cursor. The [embedded focus patch](../scripts/patches/putty-0.85-embedded-focus.patch)
-makes PuTTY check which window receives keyboard input when embedded.
-
-To build the patched backend, download and verify the
-[PuTTY 0.85 source archive](https://the.earth.li/~sgtatham/putty/0.85/putty-0.85.tar.gz)
-against the [upstream checksums](https://the.earth.li/~sgtatham/putty/0.85/sha256sums).
-From the extracted PuTTY source directory, run the following with Visual Studio
-2022 C++ Build Tools and CMake available.
-
-```powershell
-git apply C:/path/to/nmtputty/scripts/patches/putty-0.85-embedded-focus.patch
-cmake -S . -B build -G 'Visual Studio 17 2022' -A x64
-cmake --build build --config Release --target putty
-```
-
-Keep PuTTY's `LICENCE` with the executable if you copy it. In NmTputty, set
-**Settings → PuTTY executable** to the patched `build/Release/putty.exe`
-and reconnect the session to launch it.
-
-
 ## Repository layout
 
 ```text

@@ -371,7 +371,8 @@ internal static partial class Program
         {
             var focused = AutomationElement.FromHandle(mainWindow).FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.HasKeyboardFocusProperty, true));
-            throw new InvalidOperationException($"Focus toggle restoration failed: native focus {NativeMethods.FormatHandle(NativeMethods.DescribeGuiThreadFocus(mainWindow).FocusWindow)}, WPF focus '{focused?.Current.Name}', search focused {search.Current.HasKeyboardFocus}.", exception);
+            var nativeFocus = NativeMethods.DescribeGuiThreadFocus(mainWindow);
+            throw new InvalidOperationException($"Focus toggle restoration failed: shell {NativeMethods.FormatHandle(mainWindow)}, terminal {NativeMethods.FormatHandle(selectedTerminal.Handle)}, active {NativeMethods.FormatHandle(nativeFocus.ActiveWindow)}, native focus {NativeMethods.FormatHandle(nativeFocus.FocusWindow)}, WPF focus '{focused?.Current.Name}', search focused {search.Current.HasKeyboardFocus}.", exception);
         }
         run.FocusToggleRestoredApplication = true;
         InvokeAutomationElement(focusButton);

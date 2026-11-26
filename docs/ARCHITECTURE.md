@@ -404,9 +404,13 @@ and the only assembly allowed to own HWND and Windows Registry behavior.
 4. A new process is given a bounded wait for its real main window. An adopted
    window is revalidated against its process immediately before hosting.
 5. `SetParent` places that HWND under the dedicated host.
-6. The child style is changed to a visible child style.
+6. The adapter removes the terminal frame and preserves the native parent
+   relationship. For PuTTY it leaves `WS_CHILD` clear so the terminal can
+   become the active window when it receives keyboard focus. Stock PuTTY uses
+   the foreground window to decide whether to draw a filled cursor. Other
+   compatible backends use `WS_CHILD`.
 7. PuTTY may restore parts of its non-client frame after reparenting, so the
-   host reapplies its child style, forces a non-client frame recalculation,
+   host reapplies the embedded style, forces a non-client frame recalculation,
    then measures and clips the native caption after it settles.
 8. Every WPF layout change resizes and repaints the PuTTY client area to the
    terminal surface. The explicit repaint prevents the native host's class
@@ -748,10 +752,11 @@ validation. Because PuTTY owns a different UI thread, its input queue remains
 attached only to the NMT host thread for the lifetime of the embedded HWND.
 That lets ordinary terminal clicks and targeted `SetFocus` transfer the shell's
 real keyboard queue to PuTTY; the attachment is released before detach,
-replacement, exit, or host destruction. The adapter never activates or raises
-a foreground window. Native child-click notification is deferred until WPF's
-mouse activation completes, then the adapter clears any remembered search-box
-focus, assigns logical focus to the terminal host, and targets the PuTTY HWND.
+replacement, exit, or host destruction. The adapter shows terminals without
+activating them during layout updates. Native click notification is deferred
+until WPF's mouse activation completes, then the adapter clears any remembered
+search-box focus, assigns logical focus to the terminal host, and targets the
+PuTTY HWND.
 The same action is available from the Session menu and an always-visible
 status-bar control.
 
