@@ -80,6 +80,7 @@ var scenarioGroups = new (string Name, Action Run)[]
     ("Terminal script files", NmTputty.Core.Tests.TerminalScriptFileScenarios.RunAll),
     ("Terminal automation executor", NmTputty.Core.Tests.TerminalAutomationExecutorScenarios.RunAll),
     ("Named-key keypad and suggestions", NmTputty.Core.Tests.TerminalAutomationKeyCatalogScenarios.RunAll),
+    ("Quick Send broadcast targeting", NmTputty.Core.Tests.QuickSendTargetingScenarios.RunAll),
     ("Terminal backend capabilities", NmTputty.Core.Tests.TerminalBackendCapabilitiesScenarios.Run),
 };
 

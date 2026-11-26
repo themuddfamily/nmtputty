@@ -18,6 +18,73 @@ internal static class TerminalChromeScenarios
         ContextualTabActions(main);
         SpecialKeys(main);
         LeanStartPage(main);
+        VisibleBroadcast(main);
+    }
+
+    private static void VisibleBroadcast(MainWindow main)
+    {
+        Check(main.FindName("QuickSendAll") is null, "The plain Send to all checkbox is still present.");
+        Check(main.QuickSendTarget.Items.OfType<ComboBoxItem>().Select(item => (string)item.Content)
+                .SequenceEqual(["Selected session", "All sessions", "Choose…"]),
+            "The Quick Send target picker does not offer Selected, All and Choose.");
+        Check(System.Windows.Automation.AutomationProperties.GetLiveSetting(main.BroadcastBannerText) ==
+              System.Windows.Automation.AutomationLiveSetting.Assertive,
+            "The broadcast banner is not an assertive live region.");
+        var alpha = TerminalChromeFakes.Session("Alpha", out var alphaHost);
+        var beta = TerminalChromeFakes.Session("Beta", out var betaHost);
+        var gamma = TerminalChromeFakes.Session("Gamma", out _);
+        main.Sessions.Add(alpha);
+        main.Sessions.Add(beta);
+        main.Sessions.Add(gamma);
+        try
+        {
+            main.SessionStrip.SelectedItem = beta;
+            Idle(main);
+            Check(main.BroadcastBanner.Visibility != Visibility.Visible && main.Sessions.All(session => !session.IsBroadcastTarget),
+                "Quick Send looks like a broadcast while targeting the selected session.");
+            Check(main.ResolveQuickSendCandidates().SequenceEqual([beta]), "Selected mode does not target only the selected tab.");
+
+            main.SetQuickSendTargetMode(NmTputty.Core.Automation.QuickSendTargetMode.All);
+            Idle(main);
+            Check(main.BroadcastBanner.Visibility == Visibility.Visible &&
+                  main.BroadcastBannerText.Text == "Broadcasting to 3 sessions",
+                $"The broadcast banner did not announce every target: '{main.BroadcastBannerText.Text}'.");
+            Check(main.Sessions.All(session => session.IsBroadcastTarget), "Not every tab is marked as a broadcast target.");
+            var betaTab = (ListBoxItem)main.SessionStrip.ItemContainerGenerator.ContainerFromItem(beta);
+            Check(betaTab.Template.FindName("BroadcastIndicator", betaTab) is Border { Visibility: Visibility.Visible },
+                "A targeted tab shows no broadcast indicator.");
+            var outlines = main.BroadcastOutlines;
+            Check(outlines.Count >= 1 && outlines.All(outline => !outline.IsHitTestVisible &&
+                      ReferenceEquals(outline.BorderBrush, main.FindResource("WarningBrush"))),
+                "Targeted terminal panes have no warning outline, or the outline intercepts input.");
+            Check(betaHost.View.Margin.Left >= 3, "The outline overlaps the hosted terminal instead of surrounding it.");
+
+            main.SetQuickSendTargetMode(NmTputty.Core.Automation.QuickSendTargetMode.Chosen);
+            gamma.IncludeInBroadcast = false;
+            Idle(main);
+            Check(main.BroadcastBannerText.Text == "Broadcasting to 2 sessions" && !gamma.IsBroadcastTarget &&
+                  main.ResolveQuickSendCandidates().SequenceEqual([alpha, beta]),
+                "Chosen targets were not reflected in the banner and indicators.");
+            Check(main.QuickSendChooseButton.Visibility == Visibility.Visible, "Chosen mode has no way to edit its targets.");
+            main.QuickSendChoosePopup.IsOpen = false;
+
+            main.SetQuickSendTargetMode(NmTputty.Core.Automation.QuickSendTargetMode.Selected);
+            Idle(main);
+            Check(main.BroadcastBanner.Visibility != Visibility.Visible && main.BroadcastOutlines.Count == 0 &&
+                  main.Sessions.All(session => !session.IsBroadcastTarget),
+                "Leaving broadcast mode left broadcast indicators behind.");
+            _ = alphaHost;
+        }
+        finally
+        {
+            main.SetQuickSendTargetMode(NmTputty.Core.Automation.QuickSendTargetMode.Selected);
+            main.Sessions.Remove(alpha);
+            main.Sessions.Remove(beta);
+            main.Sessions.Remove(gamma);
+            Idle(main);
+        }
+
+        Console.WriteLine("PASS broadcast mode uses an explicit target picker, a live banner and tab and pane outlines");
     }
 
     private static void LeanStartPage(MainWindow main)

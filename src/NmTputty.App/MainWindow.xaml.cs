@@ -201,6 +201,7 @@ public partial class MainWindow : Window
         _serverToolPane.ApplicationFocusChanged += element => _lastApplicationFocus = element;
         Closed += (_, _) => _sessionsPane.Dispose();
         InitializeQuickSendKeys();
+        InitializeBroadcastMode();
         BuildImportMenu();
         DataContext = this;
         _automationSink = new TerminalAutomationSink(
@@ -2486,9 +2487,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var candidates = QuickSendAll.IsChecked == true
-            ? Sessions.ToArray()
-            : SessionStrip.SelectedItem is TerminalSessionViewModel selected ? [selected] : Array.Empty<TerminalSessionViewModel>();
+        var candidates = ResolveQuickSendCandidates();
         var targets = candidates.Where(session => session.Host.IsAttached && session.LifecycleSnapshot.Phase == TerminalLifecyclePhase.Running && SupportsSessionAction(session, TerminalBackendAction.SendText))
             .Select(CreateAutomationTarget).ToArray();
         if (targets.Length == 0)
@@ -2603,7 +2602,7 @@ public partial class MainWindow : Window
         ShowHelp("Frequently asked questions", "Do I need PuTTY?\nYes. Install PuTTY or KiTTY and set its executable in Settings.\n\n" +
             "Where are my settings?\nThe workspace path is shown in the status bar. Portable mode stores the workspace beside NMT PuTTY. " +
             "Stored credentials stay in Windows Credential Manager.\n\n" +
-            "How do I broadcast?\nUse Quick Send with Send to all, or select recipients in Send Script. " +
+            "How do I broadcast?\nIn the Send bar, send to All sessions or Choose… targets (a warning banner and outlines show every target), or select recipients in Send Script. " +
             "Choose Help → Script commands and keys for supported directives.\n\n" +
             "How do I use MTPuTTY data?\nImport → MTPuTTY saved sessions imports endpoints and folders. " +
             "Review credentials, arguments and scripts separately after migration.\n\n" +
@@ -4533,6 +4532,7 @@ public partial class MainWindow : Window
         {
             RenderDockedLayout();
             UpdateSessionCommandAvailability(selected);
+            UpdateBroadcastIndicators();
             return;
         }
 
@@ -4621,6 +4621,7 @@ public partial class MainWindow : Window
         Grid.SetRowSpan(DockPreview, TerminalSurface.RowDefinitions.Count);
         Grid.SetColumnSpan(DockPreview, TerminalSurface.ColumnDefinitions.Count);
         UpdateSessionCommandAvailability(selected);
+        UpdateBroadcastIndicators();
     }
 
     private void UpdateSessionCommandAvailability(TerminalSessionViewModel? selected)

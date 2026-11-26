@@ -422,8 +422,9 @@ internal static partial class Program
         quickValue.SetValue("QUICK-BETA");
         InvokeAutomationElement(sendQuick);
         await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 1 session(s); 0 failed; 0 cancelled.", LaunchTimeout);
-        var allQuick = await WaitForAutomationElementByIdAsync(mainWindow, "QuickSendAll", ControlType.CheckBox, LaunchTimeout);
-        SetAutomationToggleState(allQuick, ToggleState.On);
+        // Broadcast is an explicit Send bar target; a warning banner names it.
+        await SelectAutomationComboItemAsync(mainWindow, app.Id, "QuickSendTargetComboBox", "All sessions", LaunchTimeout);
+        await WaitForAutomationNameByIdAsync(mainWindow, "BroadcastBanner", "Broadcasting to 2 sessions", LaunchTimeout);
         quickValue.SetValue("QUICK-BOTH");
         InvokeAutomationElement(sendQuick);
         await WaitForAutomationNameByIdAsync(mainWindow, "ApplicationStatusText", "Quick Send completed for 2 session(s); 0 failed; 0 cancelled.", LaunchTimeout);

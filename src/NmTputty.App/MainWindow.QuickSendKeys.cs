@@ -35,7 +35,8 @@ public partial class MainWindow
         await SendKeyToSelectedSessionAsync(key.ToString());
     }
 
-    private bool IsQuickSendBroadcasting => QuickSendAll.IsChecked == true;
+    private bool IsQuickSendBroadcasting =>
+        QuickSendTargeting.IsBroadcast(_quickSendTargetMode);
 
     private void InitializeQuickSendKeys()
     {

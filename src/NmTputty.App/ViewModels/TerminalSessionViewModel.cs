@@ -17,6 +17,7 @@ public sealed class TerminalSessionViewModel : ObservableObject
     private string _terminalWindowTitle = string.Empty;
     private string _status = "Starting";
     private bool _includeInBroadcast = true;
+    private bool _isBroadcastTarget;
     private FolderColorTag _colorTag;
     private long _operationGeneration = 1;
     private long _lastLifecycleOperationGeneration;
@@ -157,6 +158,16 @@ public sealed class TerminalSessionViewModel : ObservableObject
     {
         get => _includeInBroadcast;
         set => SetProperty(ref _includeInBroadcast, value);
+    }
+
+    /// <summary>
+    /// True while a Quick Send broadcast would reach this session; drives
+    /// the tab and terminal-pane broadcast indicators.
+    /// </summary>
+    public bool IsBroadcastTarget
+    {
+        get => _isBroadcastTarget;
+        set => SetProperty(ref _isBroadcastTarget, value);
     }
 
     /// <summary>Segoe Fluent/MDL2 glyph for the session's protocol.</summary>

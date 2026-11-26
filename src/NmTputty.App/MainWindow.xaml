@@ -332,16 +332,29 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ListBoxItem}">
-                        <Border x:Name="TabBorder"
-                                MinWidth="145"
-                                MaxWidth="260"
-                                Padding="12,3,6,3"
-                                Background="{DynamicResource SurfaceAltBrush}"
-                                BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="0,0,1,0">
-                            <ContentPresenter />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="TabBorder"
+                                    MinWidth="145"
+                                    MaxWidth="260"
+                                    Padding="12,3,6,3"
+                                    Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="0,0,1,0">
+                                <ContentPresenter />
+                            </Border>
+                            <!-- Shown while a Quick Send broadcast targets this tab. -->
+                            <Border x:Name="BroadcastIndicator"
+                                    Height="3"
+                                    VerticalAlignment="Bottom"
+                                    Background="{DynamicResource WarningBrush}"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
+                        </Grid>
                         <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsBroadcastTarget}" Value="True">
+                                <Setter TargetName="BroadcastIndicator" Property="Visibility" Value="Visible" />
+                                <Setter Property="ToolTip" Value="Quick Send is broadcasting to this session" />
+                            </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TabBorder" Property="Background"
                                         Value="{DynamicResource HoverSurfaceBrush}" />
@@ -1437,6 +1450,26 @@
                         AutomationProperties.AutomationId="SendBar"
                         AutomationProperties.Name="Send bar">
                     <DockPanel x:Name="SendBarContent">
+                        <Border x:Name="BroadcastBanner"
+                                DockPanel.Dock="Top"
+                                Margin="{StaticResource GapBottom2}"
+                                Padding="8,4"
+                                CornerRadius="3"
+                                Background="{DynamicResource WarningBrush}"
+                                Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource IconGlyph}"
+                                           Foreground="{DynamicResource OnAccentBrush}"
+                                           Margin="{StaticResource GapRight2}"
+                                           Text="&#xE7BA;" />
+                                <TextBlock x:Name="BroadcastBannerText"
+                                           Style="{StaticResource TextBodyStrong}"
+                                           Foreground="{DynamicResource OnAccentBrush}"
+                                           AutomationProperties.AutomationId="BroadcastBanner"
+                                           AutomationProperties.LiveSetting="Assertive"
+                                           AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            </StackPanel>
+                        </Border>
                         <Button Style="{StaticResource IconButtonSmallStyle}"
                                 DockPanel.Dock="Right"
                                 Margin="{StaticResource GapLeft2}"
@@ -1508,8 +1541,68 @@
                                                 AutomationProperties.Name="Special keys" />
                                 </Border>
                             </Popup>
-                            <CheckBox x:Name="QuickSendAll" Content="Send to all" Margin="12,0" VerticalAlignment="Center"
-                                      AutomationProperties.Name="Quick Send to all connected sessions" />
+                            <TextBlock Text="to"
+                                       Margin="12,0,6,0"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                            <ComboBox x:Name="QuickSendTarget"
+                                      Width="150"
+                                      AutomationProperties.AutomationId="QuickSendTargetComboBox"
+                                      AutomationProperties.Name="Quick Send target"
+                                      AutomationProperties.HelpText="Send to the selected session, broadcast to all sessions, or choose the sessions to broadcast to."
+                                      SelectionChanged="QuickSendTarget_SelectionChanged">
+                                <ComboBoxItem Content="Selected session" Tag="Selected" IsSelected="True" />
+                                <ComboBoxItem Content="All sessions" Tag="All" />
+                                <ComboBoxItem Content="Choose…" Tag="Chosen" />
+                            </ComboBox>
+                            <Button x:Name="QuickSendChooseButton"
+                                    Margin="6,0,12,0"
+                                    Content="Targets…"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="QuickSendChooseButton"
+                                    AutomationProperties.Name="Choose broadcast targets"
+                                    Click="QuickSendChooseButton_Click" />
+                            <Popup x:Name="QuickSendChoosePopup"
+                                   PlacementTarget="{Binding ElementName=QuickSendTarget}"
+                                   Placement="Top"
+                                   VerticalOffset="-4"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   Opened="QuickSendChoosePopup_Opened"
+                                   Closed="QuickSendChoosePopup_Closed"
+                                   PreviewKeyDown="QuickSendChoosePopup_PreviewKeyDown">
+                                <Border Padding="{StaticResource Inset3}"
+                                        Background="{DynamicResource SurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4">
+                                    <StackPanel Width="280">
+                                        <TextBlock Style="{StaticResource TextBodyStrong}"
+                                                   Margin="{StaticResource GapBottom2}"
+                                                   Text="Broadcast to" />
+                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl x:Name="QuickSendChooseList"
+                                                          ItemsSource="{Binding Sessions}"
+                                                          AutomationProperties.AutomationId="QuickSendChooseList"
+                                                          AutomationProperties.Name="Broadcast target sessions">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox Margin="0,0,0,6"
+                                                                  Content="{Binding Title}"
+                                                                  IsChecked="{Binding IncludeInBroadcast, Mode=OneWay}"
+                                                                  AutomationProperties.Name="{Binding Title}"
+                                                                  Click="QuickSendChooseTarget_Click" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <TextBlock Style="{StaticResource TextCaption}"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Text="Shared with Send Script recipients." />
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
                             <Button x:Name="QuickSendButton" Content="Send" Click="QuickSend_Click"
                                     AutomationProperties.Name="Quick Send" />
                             <Button x:Name="CancelQuickSendButton" Content="Cancel" Margin="{StaticResource GapLeft2}" IsEnabled="False"
