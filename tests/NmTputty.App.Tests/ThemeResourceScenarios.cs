@@ -13,7 +13,9 @@ internal static class ThemeResourceScenarios
     private static readonly string[] StyleKeys =
     [
         "AppWindowStyle", "WindowCaptionButtonStyle", "MenuSeparatorStyle",
-        "ScrollBarThumbStyle", "TabStatusDotStyle",
+        "ScrollBarThumbStyle", "TabStatusDotStyle", "AccentButtonStyle",
+        "TextCaption", "TextBody", "TextBodyStrong", "TextSubtitle",
+        "TextTitle", "TextDisplay", "IconGlyph",
     ];
 
     public static void Run(Application application)
@@ -51,6 +53,16 @@ internal static class ThemeResourceScenarios
                 $"Style '{key}' is missing from the merged resources.");
         }
 
+        double[] scale =
+        [
+            FontSize(application, "TextCaption"), FontSize(application, "TextBody"),
+            FontSize(application, "TextSubtitle"), FontSize(application, "TextTitle"),
+            FontSize(application, "TextDisplay"),
+        ];
+        Check(
+            scale.Zip(scale.Skip(1)).All(pair => pair.First < pair.Second) &&
+            FontSize(application, "TextBodyStrong") == FontSize(application, "TextBody"),
+            "The typography styles do not form an increasing scale.");
         Check(
             application.TryFindResource(typeof(System.Windows.Controls.Button)) is Style,
             "The implicit Button style is missing.");
@@ -145,6 +157,23 @@ internal static class ThemeResourceScenarios
             offenders.Length == 0,
             "Hardcoded colours found; use a palette brush token: " + string.Join(", ", offenders));
         Console.WriteLine("PASS application XAML uses palette tokens instead of literal colours");
+    }
+
+    private static double FontSize(Application application, string styleKey)
+    {
+        var style = (Style)application.FindResource(styleKey);
+        for (var current = style; current is not null; current = current.BasedOn)
+        {
+            var setter = current.Setters
+                .OfType<Setter>()
+                .FirstOrDefault(item => item.Property == System.Windows.Controls.TextBlock.FontSizeProperty);
+            if (setter is not null)
+            {
+                return (double)setter.Value;
+            }
+        }
+
+        throw new InvalidOperationException($"Text style '{styleKey}' sets no font size.");
     }
 
     private static string BrushColor(Application application, string key)

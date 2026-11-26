@@ -30,10 +30,8 @@
                           ToolTip="Include in batch connect"
                           Checked="BatchSelection_Changed"
                           Unchecked="BatchSelection_Changed" />
-                <TextBlock Grid.Column="1"
-                           VerticalAlignment="Center"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="13"
+                <TextBlock Style="{StaticResource IconGlyph}"
+                           Grid.Column="1"
                            Foreground="{DynamicResource AccentBrush}"
                            Text="{Binding Glyph}" />
                 <Grid Grid.Column="2" Margin="0,0,2,0">
@@ -41,16 +39,15 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock VerticalAlignment="Center"
-                               FontSize="12"
-                               FontWeight="SemiBold"
+                    <TextBlock Style="{StaticResource TextBodyStrong}"
+                               VerticalAlignment="Center"
                                Text="{Binding Name}"
                                TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="1"
+                    <TextBlock Style="{StaticResource TextCaption}"
+                               Grid.Column="1"
                                MaxWidth="90"
                                Margin="7,0,0,0"
                                VerticalAlignment="Center"
-                               FontSize="10"
                                Foreground="{DynamicResource MutedTextBrush}"
                                Text="{Binding Detail}"
                                TextTrimming="CharacterEllipsis" />
@@ -287,17 +284,15 @@
                             HorizontalAlignment="Center"
                             Background="{DynamicResource SurfaceAltBrush}"
                             CornerRadius="32">
-                        <TextBlock HorizontalAlignment="Center"
+                        <TextBlock Style="{StaticResource TextDisplay}"
+                                   HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
                                    FontFamily="Cascadia Mono, Consolas"
-                                   FontSize="28"
-                                   FontWeight="SemiBold"
                                    Foreground="{DynamicResource DangerBrush}"
                                    Text="!_" />
                     </Border>
-                    <TextBlock HorizontalAlignment="Center"
-                               FontSize="21"
-                               FontWeight="SemiBold"
+                    <TextBlock Style="{StaticResource TextTitle}"
+                               HorizontalAlignment="Center"
                                Text="{Binding Title}"
                                TextAlignment="Center"
                                TextWrapping="Wrap" />
@@ -793,8 +788,7 @@
                         AutomationProperties.Name="Open command palette"
                         AutomationProperties.HelpText="Search and run an available application command. Shortcut Control+Shift+P."
                         Click="CommandPalette_Click">
-                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
+                    <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE8D2;" />
                 </Button>
             </StatusBarItem>
@@ -811,8 +805,7 @@
                         AutomationProperties.Name="Toggle application / terminal focus"
                         AutomationProperties.HelpText="Toggle keyboard focus between the application and selected connected terminal."
                         Click="FocusTerminal_Click">
-                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
+                    <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE756;" />
                 </Button>
             </StatusBarItem>
@@ -827,8 +820,7 @@
                         AutomationProperties.Name="Configure application hotkeys"
                         AutomationProperties.HelpText="Edit foreground-scoped application hotkeys."
                         Click="Hotkeys_Click">
-                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
+                    <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE765;" />
                 </Button>
             </StatusBarItem>
@@ -843,8 +835,7 @@
                         AutomationProperties.Name="Application appearance"
                         AutomationProperties.HelpText="Open appearance settings. Shortcut Control+Shift+comma."
                         Click="ShellSettings_Click">
-                    <TextBlock FontFamily="Segoe MDL2 Assets"
-                               FontSize="14"
+                    <TextBlock Style="{StaticResource IconGlyph}"
                                Text="&#xE713;" />
                 </Button>
             </StatusBarItem>
@@ -879,12 +870,11 @@
                                  AutomationProperties.HelpText="Filter servers and show the folders that contain matching results."
                                  ToolTip="Filter servers"
                                  TextChanged="SearchText_Changed" />
-                        <TextBlock Grid.Column="0"
+                        <TextBlock Style="{StaticResource IconGlyph}"
+                                   Grid.Column="0"
                                    Margin="9,0,0,0"
-                                   VerticalAlignment="Center"
                                    HorizontalAlignment="Left"
                                    IsHitTestVisible="False"
-                                   FontFamily="Segoe MDL2 Assets"
                                    Foreground="{DynamicResource MutedTextBrush}"
                                    Text="&#xE721;" />
                         <Button x:Name="MoveTreeItemButton"
@@ -1010,13 +1000,13 @@
                                                     VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Title}"
                                                        TextTrimming="CharacterEllipsis" />
-                                            <TextBlock FontSize="10"
-                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                            <TextBlock Foreground="{DynamicResource MutedTextBrush}"
                                                        Text="{Binding TerminalWindowTitle}"
                                                        TextTrimming="CharacterEllipsis"
                                                        ToolTip="{Binding TerminalWindowTitle}">
                                                 <TextBlock.Style>
-                                                    <Style TargetType="{x:Type TextBlock}">
+                                                    <Style TargetType="{x:Type TextBlock}"
+                                                           BasedOn="{StaticResource TextCaption}">
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding TerminalWindowTitle}"
                                                                          Value="">
@@ -1095,12 +1085,12 @@
                                                         VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Title}"
                                                            TextTrimming="CharacterEllipsis" />
-                                                <TextBlock FontSize="10"
-                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                <TextBlock Foreground="{DynamicResource MutedTextBrush}"
                                                            Text="{Binding TerminalWindowTitle}"
                                                            TextTrimming="CharacterEllipsis">
                                                     <TextBlock.Style>
-                                                        <Style TargetType="{x:Type TextBlock}">
+                                                        <Style TargetType="{x:Type TextBlock}"
+                                                               BasedOn="{StaticResource TextCaption}">
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding TerminalWindowTitle}"
                                                                              Value="">
@@ -1169,8 +1159,7 @@
                                 IsEnabled="False"
                                 ToolTip="Send selected special key"
                                 Click="SendSelectedKey_Click">
-                            <TextBlock FontFamily="Segoe MDL2 Assets"
-                                       FontSize="14"
+                            <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE72A;" />
                         </Button>
                         <Button x:Name="RenameSessionButton"
@@ -1186,8 +1175,7 @@
                                 IsEnabled="False"
                                 ToolTip="Rename selected tab"
                                 Click="RenameSession_Click">
-                            <TextBlock FontFamily="Segoe MDL2 Assets"
-                                       FontSize="14"
+                            <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE70F;" />
                         </Button>
                         <Button x:Name="PuttySystemMenuButton"
@@ -1202,8 +1190,7 @@
                                 IsEnabled="False"
                                 ToolTip="Open PuTTY system menu"
                                 Click="PuttySystemMenuButton_Click">
-                            <TextBlock FontFamily="Segoe MDL2 Assets"
-                                       FontSize="14"
+                            <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE700;" />
                         </Button>
                         <Button x:Name="TerminalSettingsButton"
@@ -1219,8 +1206,7 @@
                                 IsEnabled="False"
                                 ToolTip="Change selected terminal settings"
                                 Click="TerminalSettings_Click">
-                            <TextBlock FontFamily="Segoe MDL2 Assets"
-                                       FontSize="14"
+                            <TextBlock Style="{StaticResource IconGlyph}"
                                        Text="&#xE713;" />
                         </Button>
                         <Button x:Name="DetachSessionButton"
@@ -1235,7 +1221,7 @@
                                 IsEnabled="False"
                                 ToolTip="Detach selected session"
                                 Click="Detach_Click">
-                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A7;" />
+                            <TextBlock Style="{StaticResource IconGlyph}" Text="&#xE8A7;" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -1253,7 +1239,7 @@
                           Background="{DynamicResource WindowBrush}">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="32" MaxWidth="900">
-                                <TextBlock Text="NMT PuTTY" FontSize="28" FontWeight="SemiBold" />
+                                <TextBlock Style="{StaticResource TextDisplay}" Text="NMT PuTTY" />
                                 <TextBlock x:Name="StartSessionCount" Margin="0,8,0,18" />
                                 <WrapPanel>
                                     <Button Content="Add a server" Click="AddServer_Click" Margin="0,0,8,8" />
@@ -1266,7 +1252,7 @@
                                 </WrapPanel>
                                 <DockPanel Margin="0,20,0,10">
                                     <Button DockPanel.Dock="Right" Content="Clear history" Click="ClearRecentConnections_Click" />
-                                    <TextBlock Text="Recent connections" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Style="{StaticResource TextSubtitle}" Text="Recent connections" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <TextBlock Text="Choose a recent connection to reopen it, or double-click a saved server in the tree." TextWrapping="Wrap" Margin="0,0,0,12" />
                                 <ItemsControl x:Name="RecentConnectionsList" AutomationProperties.Name="Recent connections">

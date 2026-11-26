@@ -6,7 +6,7 @@
         MinWidth="520" MinHeight="420" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <TextBlock Text="Script commands and keys" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Style="{StaticResource TextTitle}" Text="Script commands and keys" />
             <TextBlock Margin="0,8,0,0" TextWrapping="Wrap"
                        Text="Put each directive on its own line. Text is submitted only when its line ending is present; an unfinished final line stays unsubmitted. Delays use milliseconds. Select a command to insert it in the script editor." />
         </StackPanel>

@@ -20,8 +20,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock FontSize="20"
-                   FontWeight="SemiBold"
+        <TextBlock Style="{StaticResource TextTitle}"
                    Text="Run a command" />
 
         <TextBox x:Name="CommandPaletteSearchTextBox"
@@ -76,14 +75,14 @@
                             <StackPanel>
                                 <TextBlock FontWeight="SemiBold"
                                            Text="{Binding DisplayName}" />
-                                <TextBlock Margin="0,3,0,0"
-                                           FontSize="12"
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           Margin="0,3,0,0"
                                            Opacity="0.72"
                                            Text="{Binding Description}"
                                            TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="UnavailableText"
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           x:Name="UnavailableText"
                                            Margin="0,3,0,0"
-                                           FontSize="12"
                                            FontWeight="SemiBold"
                                            Opacity="0.88"
                                            Text="{Binding UnavailableReason}"
@@ -92,13 +91,13 @@
                             <StackPanel Grid.Column="1"
                                         Margin="20,0,2,0"
                                         HorizontalAlignment="Right">
-                                <TextBlock HorizontalAlignment="Right"
-                                           FontSize="12"
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           HorizontalAlignment="Right"
                                            FontWeight="SemiBold"
                                            Text="{Binding Category}" />
-                                <TextBlock Margin="0,4,0,0"
+                                <TextBlock Style="{StaticResource TextCaption}"
+                                           Margin="0,4,0,0"
                                            HorizontalAlignment="Right"
-                                           FontSize="12"
                                            Opacity="0.72"
                                            Text="{Binding Shortcut}" />
                             </StackPanel>

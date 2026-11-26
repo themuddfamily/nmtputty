@@ -26,7 +26,7 @@
         </Grid>
 
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock FontSize="20" FontWeight="SemiBold" Text="Custom color palette" />
+            <TextBlock Style="{StaticResource TextTitle}" Text="Custom color palette" />
             <TextBlock Margin="0,6,0,14"
                        Foreground="{DynamicResource MutedTextBrush}"
                        TextWrapping="Wrap"

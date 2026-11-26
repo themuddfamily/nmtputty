@@ -31,19 +31,19 @@
                         Margin="0,1,16,0"
                         VerticalAlignment="Top"
                         CornerRadius="20">
-                    <TextBlock x:Name="IconText"
+                    <TextBlock Style="{StaticResource TextTitle}"
+                               x:Name="IconText"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
-                               FontSize="23"
                                FontWeight="Bold"
                                Foreground="{DynamicResource OnAccentBrush}"
                                TextAlignment="Center" />
                 </Border>
-                <TextBlock x:Name="MessageText"
+                <TextBlock Style="{StaticResource TextBody}"
+                           x:Name="MessageText"
                            Grid.Column="1"
                            MaxWidth="545"
                            VerticalAlignment="Center"
-                           FontSize="13.5"
                            LineHeight="20"
                            AutomationProperties.AutomationId="ThemedMessageBoxMessage"
                            AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}"

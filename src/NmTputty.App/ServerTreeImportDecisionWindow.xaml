@@ -19,10 +19,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="How should the imported tree be applied?"
-                   FontSize="18"
-                   FontWeight="SemiBold" />
+        <TextBlock Style="{StaticResource TextSubtitle}"
+                   Grid.Row="0"
+                   Text="How should the imported tree be applied?" />
         <ComboBox x:Name="ModeComboBox"
                   Grid.Row="1"
                   Margin="0,14,0,0"

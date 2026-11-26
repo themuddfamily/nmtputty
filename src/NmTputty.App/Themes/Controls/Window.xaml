@@ -57,7 +57,7 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="FontFamily" Value="Segoe UI" />
-        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
         <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
         <Setter Property="UseLayoutRounding" Value="True" />
         <Setter Property="WindowStyle" Value="None" />
@@ -103,7 +103,7 @@
                                             CornerRadius="5">
                                         <TextBlock HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"
-                                                   FontSize="12"
+                                                   FontSize="{DynamicResource FontSizeBody}"
                                                    FontWeight="Bold"
                                                    Foreground="{DynamicResource OnAccentBrush}"
                                                    Text="N" />
@@ -111,7 +111,7 @@
                                     <TextBlock Grid.Column="1"
                                                Margin="0,0,10,0"
                                                VerticalAlignment="Center"
-                                               FontSize="12.5"
+                                               FontSize="{DynamicResource FontSizeBody}"
                                                FontWeight="SemiBold"
                                                Text="{TemplateBinding Title}"
                                                TextTrimming="CharacterEllipsis" />
