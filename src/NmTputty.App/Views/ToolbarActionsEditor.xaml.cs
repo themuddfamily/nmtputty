@@ -5,13 +5,26 @@ using NmTputty.Core.Commands;
 
 namespace NmTputty.App.Views;
 
-public partial class ToolbarActionsWindow : Window
+public partial class ToolbarActionsEditor : UserControl
 {
-    private readonly IReadOnlyDictionary<string, ShellCommandDescriptor>
-        _catalog;
     private readonly List<ToolbarActionChoice> _configured = [];
+    private IReadOnlyDictionary<string, ShellCommandDescriptor> _catalog =
+        new Dictionary<string, ShellCommandDescriptor>(StringComparer.Ordinal);
 
-    public ToolbarActionsWindow(
+    public ToolbarActionsEditor()
+    {
+        InitializeComponent();
+        ReloadLists();
+    }
+
+    /// <summary>
+    /// The normalized toolbar command order currently shown in the editor.
+    /// </summary>
+    public IReadOnlyList<string> ToolbarCommandIds =>
+        ToolbarCommandPreferences.Normalize(
+            _configured.Select(choice => choice.Id).ToArray());
+
+    public void Load(
         IReadOnlyList<ShellCommandDescriptor> commands,
         IReadOnlyList<string>? configuredCommandIds)
     {
@@ -21,17 +34,15 @@ public partial class ToolbarActionsWindow : Window
             command => command.Id,
             StringComparer.Ordinal);
 
+        _configured.Clear();
         foreach (var commandId in ToolbarCommandPreferences.Normalize(
             configuredCommandIds))
         {
             _configured.Add(CreateChoice(commandId));
         }
 
-        InitializeComponent();
         ReloadLists();
     }
-
-    public IReadOnlyList<string> ToolbarCommandIds { get; private set; } = [];
 
     private void ReloadLists(
         string? configuredSelectionId = null,
@@ -208,15 +219,6 @@ public partial class ToolbarActionsWindow : Window
         _ = sender;
         _ = e;
         RemoveSelectedCommand();
-    }
-
-    private void Save_Click(object sender, RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-        ToolbarCommandIds = ToolbarCommandPreferences.Normalize(
-            _configured.Select(choice => choice.Id).ToArray());
-        DialogResult = true;
     }
 
     private sealed record ToolbarActionChoice(

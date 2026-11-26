@@ -1,18 +1,28 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Controls;
 using NmTputty.App.ViewModels;
 using NmTputty.Core.Models;
 using NmTputty.Core.Services;
 
 namespace NmTputty.App.Views;
 
-public partial class HotkeysWindow : Window
+public partial class HotkeysEditor : UserControl
 {
     private readonly HotkeyParser _parser = new();
 
-    public HotkeysWindow(IReadOnlyDictionary<HotkeyAction, string> configured)
+    public HotkeysEditor()
     {
         InitializeComponent();
+        HotkeyGrid.ItemsSource = Rows;
+    }
+
+    public ObservableCollection<HotkeyRow> Rows { get; } = [];
+
+    public void Load(IReadOnlyDictionary<HotkeyAction, string> configured)
+    {
+        ArgumentNullException.ThrowIfNull(configured);
+        Rows.Clear();
         foreach (var action in Enum.GetValues<HotkeyAction>())
         {
             Rows.Add(new HotkeyRow(
@@ -20,24 +30,16 @@ public partial class HotkeysWindow : Window
                 DisplayName(action),
                 configured.GetValueOrDefault(action, string.Empty)));
         }
-
-        HotkeyGrid.ItemsSource = Rows;
     }
 
-    public ObservableCollection<HotkeyRow> Rows { get; } = [];
-
-    public Dictionary<HotkeyAction, string> Hotkeys { get; private set; } = [];
-
-    private void Defaults_Click(object sender, RoutedEventArgs e)
-    {
-        var defaults = HotkeyDefaults.Create();
-        foreach (var row in Rows)
-        {
-            row.Gesture = defaults[row.Action];
-        }
-    }
-
-    private void Save_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Validates every row. On failure <paramref name="beforeReport"/> runs
+    /// (so a host can reveal this editor), the problem is reported against
+    /// <paramref name="owner"/>, and <see langword="null"/> is returned.
+    /// </summary>
+    public Dictionary<HotkeyAction, string>? TryGetHotkeys(
+        Window owner,
+        Action? beforeReport = null)
     {
         HotkeyGrid.CommitEdit();
         var result = new Dictionary<HotkeyAction, string>();
@@ -52,24 +54,26 @@ public partial class HotkeysWindow : Window
 
             if (!_parser.TryParse(row.Gesture, out var gesture, out var error))
             {
+                beforeReport?.Invoke();
                 AppMessageBox.Show(
-                    this,
+                    owner,
                     $"{row.DisplayName}: {error}",
                     "Invalid hotkey",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
-                return;
+                return null;
             }
 
             if (used.TryGetValue(gesture, out var otherAction))
             {
+                beforeReport?.Invoke();
                 AppMessageBox.Show(
-                    this,
+                    owner,
                     $"{gesture} is assigned to both {DisplayName(otherAction)} and {row.DisplayName}.",
                     "Duplicate hotkey",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
-                return;
+                return null;
             }
 
             used[gesture] = row.Action;
@@ -77,8 +81,16 @@ public partial class HotkeysWindow : Window
             row.Gesture = gesture.ToString();
         }
 
-        Hotkeys = result;
-        DialogResult = true;
+        return result;
+    }
+
+    private void Defaults_Click(object sender, RoutedEventArgs e)
+    {
+        var defaults = HotkeyDefaults.Create();
+        foreach (var row in Rows)
+        {
+            row.Gesture = defaults[row.Action];
+        }
     }
 
     private static string DisplayName(HotkeyAction action)

@@ -604,7 +604,7 @@ internal static partial class Program
 
         var save = await WaitForAutomationElementByIdAsync(
             appearanceWindow,
-            "AppearanceSaveButton",
+            "SettingsSaveButton",
             ControlType.Button,
             timeout);
         InvokeAutomationElement(save);

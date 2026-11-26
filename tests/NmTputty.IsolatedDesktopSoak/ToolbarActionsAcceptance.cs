@@ -135,7 +135,7 @@ internal static partial class Program
                     desktop,
                     app.Id,
                     mainWindow,
-                    "Toolbar actions",
+                    "Settings",
                     LaunchTimeout);
                 evidence.EditorWindowHandle =
                     NativeMethods.FormatHandle(editor);
@@ -243,7 +243,7 @@ internal static partial class Program
 
                 var save = await WaitForAutomationElementByIdAsync(
                     editor,
-                    "ToolbarActionsSaveButton",
+                    "SettingsSaveButton",
                     ControlType.Button,
                     LaunchTimeout);
                 InvokeAutomationElement(save);
@@ -285,12 +285,12 @@ internal static partial class Program
                     desktop,
                     app.Id,
                     mainWindow,
-                    "Application appearance",
+                    "Settings",
                     LaunchTimeout);
                 evidence.ToolbarCommandRoutedToExistingDialog = true;
                 var cancel = await WaitForAutomationElementByIdAsync(
                     appearance,
-                    "AppearanceCancelButton",
+                    "SettingsCancelButton",
                     ControlType.Button,
                     LaunchTimeout);
                 InvokeAutomationElement(cancel);

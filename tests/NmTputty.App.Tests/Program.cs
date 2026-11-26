@@ -1549,7 +1549,10 @@ internal static class Program
             typeof(SettingsWindow).GetConstructor(
             [
                 typeof(WorkspaceSettings),
+                typeof(ShellPreferences),
                 typeof(CredentialProviderDescriptor),
+                typeof(IReadOnlyList<NmTputty.Core.Commands.ShellCommandDescriptor>),
+                typeof(SettingsCategory?),
                 typeof(string),
                 typeof(TerminalBackendAdapterCatalog),
             ]) is not null,

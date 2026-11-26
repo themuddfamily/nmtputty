@@ -3689,36 +3689,84 @@ public partial class MainWindow : Window
 
     private async void Settings_Click(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
+        await ShowSettingsAsync(initialCategory: null);
+    }
+
+    private async void ShellSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        await ShowSettingsAsync(SettingsCategory.Appearance);
+    }
+
+    private async void ToolbarActions_Click(
+        object sender,
+        RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        await ShowSettingsAsync(SettingsCategory.Toolbar);
+    }
+
+    private async void Hotkeys_Click(object sender, RoutedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        await ShowSettingsAsync(SettingsCategory.Hotkeys);
+    }
+
+    /// <summary>
+    /// Opens the unified Settings window and applies every category as one
+    /// workspace transaction, rolling all of them back if saving fails.
+    /// Returns the accepted settings, or <see langword="null"/> when the
+    /// window was cancelled.
+    /// </summary>
+    private async Task<WorkspaceSettings?> ShowSettingsAsync(
+        SettingsCategory? initialCategory,
+        TerminalBackendDescriptor? requiredBackend = null)
+    {
         var settings = new SettingsWindow(
             _document.Settings,
+            _document.ShellPreferences,
             _credentialProviderDescriptor,
-            terminalBackends: _terminalBackends)
+            BuildCommandPaletteCommands()
+                .Select(command => command.Descriptor)
+                .ToArray(),
+            initialCategory,
+            requiredBackend?.Id,
+            _terminalBackends)
         {
             Owner = this
         };
         if (settings.ShowDialog() != true)
         {
-            return;
+            return null;
         }
 
         using var transaction = await _workspaceTransactions.EnterAsync();
         var previousSettings = _document.Settings;
+        var previousShellPreferences = _document.ShellPreferences;
         _document.Settings = settings.Settings;
+        _document.ShellPreferences = settings.ShellPreferences;
+        if (requiredBackend is not null &&
+            TerminalExecutableResolver.Find(
+                _document.Settings,
+                requiredBackend) is { } located)
+        {
+            TerminalExecutableResolver.Remember(
+                _document.Settings,
+                requiredBackend,
+                located);
+        }
 
-        ThemeService.Apply(_document.Settings.Theme, _document.Settings.CustomTheme);
-        UpdateThemeMenuChecks();
-        UpdateLayoutMenuChecks();
-        UpdateSessionVisibility();
+        ApplySettingsWindowResult();
         if (!await SaveWorkspaceAsync())
         {
             _document.Settings = previousSettings;
-
-            ThemeService.Apply(
-                _document.Settings.Theme,
-                _document.Settings.CustomTheme);
-            UpdateThemeMenuChecks();
-            UpdateLayoutMenuChecks();
-            UpdateSessionVisibility();
+            _document.ShellPreferences = previousShellPreferences;
+            ApplySettingsWindowResult();
         }
 
         foreach (var session in Sessions)
@@ -3732,103 +3780,22 @@ public partial class MainWindow : Window
             session.Coordinator.Machine.UpdatePolicies(policy,
                 TerminalReconnectSettings.ExitPolicy(_document.Settings, session.Profile, session.CanRelaunch));
         }
+
+        return settings.Settings;
     }
 
-    private async void ShellSettings_Click(object sender, RoutedEventArgs e)
+    private void ApplySettingsWindowResult()
     {
-        var editor = new ShellSettingsWindow(
-            _document.ShellPreferences,
-            _document.Settings.Theme)
-        {
-            Owner = this
-        };
-        if (editor.ShowDialog() != true || editor.Result is not { } preferences)
-        {
-            return;
-        }
-
-        using var transaction = await _workspaceTransactions.EnterAsync();
-        var previousSettings = _document.Settings.Copy();
-        var previousShellPreferences = _document.ShellPreferences;
-        _document.ShellPreferences = preferences;
-        _document.Settings.Theme = editor.Theme;
-        _document.Settings.ShowServerTree = preferences.ShowSidebar;
-        _document.Settings.ServerTreeWidth = preferences.SidebarWidth;
         ThemeService.Apply(
             _document.Settings.Theme,
             _document.Settings.CustomTheme);
         UpdateThemeMenuChecks();
+        UpdateLayoutMenuChecks();
+        UpdateSessionVisibility();
         ApplyShellPreferences();
         RebuildTree(SearchText.Text);
-        if (!await SaveWorkspaceAsync())
-        {
-            _document.Settings = previousSettings;
-            _document.ShellPreferences = previousShellPreferences;
-            ThemeService.Apply(
-                _document.Settings.Theme,
-                _document.Settings.CustomTheme);
-            UpdateThemeMenuChecks();
-            ApplyShellPreferences();
-            RebuildTree(SearchText.Text);
-        }
-    }
-
-    private async void ToolbarActions_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        _ = sender;
-        _ = e;
-        var editor = new ToolbarActionsWindow(
-            BuildCommandPaletteCommands()
-                .Select(command => command.Descriptor)
-                .ToArray(),
-            _document.ShellPreferences.ToolbarCommandIds)
-        {
-            Owner = this,
-        };
-        if (editor.ShowDialog() != true)
-        {
-            return;
-        }
-
-        using var transaction = await _workspaceTransactions.EnterAsync();
-        var previousPreferences = _document.ShellPreferences;
-        _document.ShellPreferences = ShellPreferencesNormalizer.Normalize(
-            previousPreferences with
-            {
-                ToolbarCommandIds = editor.ToolbarCommandIds,
-            });
-        ApplyShellPreferences();
-        if (!await SaveWorkspaceAsync())
-        {
-            _document.ShellPreferences = previousPreferences;
-            ApplyShellPreferences();
-        }
-    }
-
-    private async void Hotkeys_Click(object sender, RoutedEventArgs e)
-    {
-        var editor = new HotkeysWindow(_document.Settings.Hotkeys)
-        {
-            Owner = this
-        };
-        if (editor.ShowDialog() != true)
-        {
-            return;
-        }
-
-        using var transaction = await _workspaceTransactions.EnterAsync();
-        var previousHotkeys = _document.Settings.Hotkeys;
-        _document.Settings.Hotkeys = editor.Hotkeys;
         _hotkeyService?.UpdateBindings(_document.Settings.Hotkeys);
         UpdateHotkeyLabels();
-        if (!await SaveWorkspaceAsync())
-        {
-            _document.Settings.Hotkeys = previousHotkeys;
-            _hotkeyService?.UpdateBindings(_document.Settings.Hotkeys);
-            UpdateHotkeyLabels();
-        }
     }
 
     private async void Theme_Click(object sender, RoutedEventArgs e)
@@ -6768,36 +6735,15 @@ public partial class MainWindow : Window
             return located;
         }
 
-        var settings = new SettingsWindow(
-            _document.Settings,
-            _credentialProviderDescriptor,
-            requiredBackendId: backend.Id,
-            terminalBackends: _terminalBackends)
-        {
-            Owner = this
-        };
-        if (settings.ShowDialog() != true)
+        var accepted = await ShowSettingsAsync(
+            SettingsCategory.Terminal,
+            backend);
+        if (accepted is null)
         {
             return null;
         }
 
-        using var transaction = await _workspaceTransactions.EnterAsync();
-        var previousSettings = _document.Settings;
-        _document.Settings = settings.Settings;
-        located = TerminalExecutableResolver.Find(_document.Settings, backend);
-        if (located is not null)
-        {
-            TerminalExecutableResolver.Remember(
-                _document.Settings,
-                backend,
-                located);
-        }
-
-        if (!await SaveWorkspaceAsync())
-        {
-            _document.Settings = previousSettings;
-        }
-
+        located = TerminalExecutableResolver.Find(accepted, backend);
         if (located is null)
         {
             AppMessageBox.Show(

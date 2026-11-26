@@ -7,6 +7,7 @@ using NmTputty.App;
 using NmTputty.App.Services;
 using NmTputty.App.Views;
 using NmTputty.Core.Automation;
+using NmTputty.Core.Commands;
 using NmTputty.Core.Models;
 using NmTputty.Core.Services;
 using NmTputty.Core.Sources;
@@ -125,7 +126,7 @@ internal static class FeatureViewScenarios
         editor.Close();
         Check(!source.AutoLoginEnabled && source.Host == "manual.example.test" && source.Port == 2222, "Cancelling the editor changed the source profile.");
 
-        var settings = new SettingsWindow(new WorkspaceSettings { SaveProgramLayout = false, RestoreOpenSessions = true, GlobalAutoReconnect = true, GlobalReconnectIntervalSeconds = 7 }, new WindowsCredentialManagerProvider().Descriptor);
+        var settings = CreateSettings(new WorkspaceSettings { SaveProgramLayout = false, RestoreOpenSessions = true, GlobalAutoReconnect = true, GlobalReconnectIntervalSeconds = 7 });
         Check(Named<CheckBox>(settings, "SaveProgramLayoutCheck").IsChecked == false && Named<CheckBox>(settings, "RestoreSessionsCheck").IsChecked == true &&
             Named<CheckBox>(settings, "GlobalReconnectCheck").IsChecked == true, "Settings combined independent save flags or lost global reconnect.");
         settings.Close();
@@ -138,9 +139,10 @@ internal static class FeatureViewScenarios
         var commands = Named<ListBox>(reference, "CommandsList");
         Check(commands.Items.Count == Enum.GetValues<TerminalAutomationKey>().Length + 1 && commands.Items.Cast<object>().Any(item => item.ToString()!.Contains("_KEY:Ctrl+C")), "The script reference omitted supported control keys.");
         reference.Close();
-        var hotkeys = new HotkeysWindow(HotkeyDefaults.Create());
+        var hotkeysHost = CreateSettings(new WorkspaceSettings { Hotkeys = HotkeyDefaults.Create() }, category: SettingsCategory.Hotkeys);
+        var hotkeys = Named<HotkeysEditor>(hotkeysHost, "HotkeysEditorControl");
         Check(hotkeys.Rows.Any(row => row.Action == HotkeyAction.TerminalMenu && row.Gesture == "Apps") && hotkeys.Rows.Any(row => row.Action == HotkeyAction.NewServer && row.Gesture == "Ctrl+N"), "The shortcut editor omitted new actions or their defaults.");
-        hotkeys.Close();
+        hotkeysHost.Close();
         var bottomDocument = new WorkspaceDocument
         {
             Profiles = [new() { Name = "Alpha", Host = "alpha.test" }, new() { Name = "Beta", Host = "beta.test", IncludeInBatch = false }],
@@ -175,6 +177,7 @@ internal static class FeatureViewScenarios
         main.Close();
         main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         CheckTreeDoubleClick();
+        CheckUnifiedSettings();
         CheckModalSaves(source);
         Console.WriteLine("PASS private-desktop WPF picker, credential clearing, modal saves, Ctrl-drop, multi-selection, bottom tabs and command-reference checks");
     }
@@ -265,7 +268,7 @@ internal static class FeatureViewScenarios
         var putty = TerminalExecutableResolver.Find(new WorkspaceSettings(), BuiltInTerminalBackends.Catalog.Default);
         if (putty is not null)
         {
-            var settings = new SettingsWindow(new WorkspaceSettings { PuttyPath = putty }, new WindowsCredentialManagerProvider().Descriptor);
+            var settings = CreateSettings(new WorkspaceSettings { PuttyPath = putty });
             Named<CheckBox>(settings, "RestoreSessionsCheck").IsChecked = true;
             Named<CheckBox>(settings, "SaveProgramLayoutCheck").IsChecked = false;
             Named<CheckBox>(settings, "GlobalReconnectCheck").IsChecked = true;
@@ -275,6 +278,171 @@ internal static class FeatureViewScenarios
                 "Saving Settings combined independent switches or lost global reconnect controls.");
             Console.WriteLine("PASS private-desktop Settings save preserves independent switches and fixed reconnect interval");
         }
+    }
+
+    private static readonly ShellCommandDescriptor[] SettingsToolbarCommands =
+    [
+        new(ShellCommandIds.ToolsSettings, "Settings", "Tools", "Open application settings."),
+        new(ShellCommandIds.ToolsHotkeys, "Hotkeys", "Tools", "Edit application hotkeys."),
+        new(ShellCommandIds.ToolsAppearance, "Appearance", "Tools", "Edit application appearance."),
+    ];
+
+    private static SettingsWindow CreateSettings(
+        WorkspaceSettings settings,
+        ShellPreferences? preferences = null,
+        SettingsCategory? category = null) =>
+        new(settings, preferences ?? new ShellPreferences(), new WindowsCredentialManagerProvider().Descriptor,
+            SettingsToolbarCommands, category);
+
+    private static void CheckUnifiedSettings()
+    {
+        // Every category loads in one window, with exactly one page shown at a time.
+        var window = CreateSettings(new WorkspaceSettings(), category: SettingsCategory.General);
+        window.Show();
+        try
+        {
+            var categoryList = Named<ListBox>(window, "CategoryList");
+            var categories = Enum.GetValues<SettingsCategory>();
+            Check(categoryList.Items.Count == categories.Length, "The Settings category list does not match the categories.");
+            foreach (var category in categories)
+            {
+                window.SelectCategory(category);
+                window.UpdateLayout();
+                var page = window.GetCategoryPage(category);
+                Check(window.SelectedCategory == category && page.IsVisible && page.ActualHeight > 0 &&
+                    categoryList.SelectedItem is ListBoxItem { Tag: SettingsCategory selected } && selected == category &&
+                    categories.Where(other => other != category).All(other => !window.GetCategoryPage(other).IsVisible),
+                    $"The {category} Settings category did not load as the only visible page.");
+            }
+            Check(Named<HotkeysEditor>(window, "HotkeysEditorControl").Rows.Count == Enum.GetValues<HotkeyAction>().Length,
+                "The Hotkeys category did not host the hotkey editor.");
+            Check(Named<ListBox>(Named<ToolbarActionsEditor>(window, "ToolbarActionsEditorControl"), "ConfiguredToolbarCommandList").Items.Count == ToolbarCommandDefaults.Create().Count,
+                "The Toolbar category did not host the toolbar actions editor.");
+
+            // Theme appears exactly once across every category.
+            var themeSelectors = Descendants(window).OfType<System.Windows.Controls.Primitives.Selector>()
+                .Where(selector => selector.Items.Cast<object>().Any(item =>
+                    (item as ListBoxItem)?.Tag as string == "Dark" || item as string == "Dark"))
+                .ToArray();
+            var themeNamed = Descendants(window).OfType<FrameworkElement>()
+                .Count(element => System.Windows.Automation.AutomationProperties.GetName(element) == "Application theme");
+            Check(themeSelectors.Length == 1 && themeNamed == 1 &&
+                System.Windows.Automation.AutomationProperties.GetAutomationId(themeSelectors[0]) == "AppearanceThemeListBox" &&
+                ReferenceEquals(FindAncestorPage(window, themeSelectors[0]), window.GetCategoryPage(SettingsCategory.Appearance)),
+                "Theme must appear exactly once, in the Appearance category.");
+        }
+        finally
+        {
+            window.Close();
+        }
+        Console.WriteLine("PASS unified Settings loads every category and shows Theme exactly once");
+
+        // The last selected category is remembered for the session.
+        var first = CreateSettings(new WorkspaceSettings(), category: SettingsCategory.Sessions);
+        first.SelectCategory(SettingsCategory.Toolbar);
+        first.Close();
+        var reopened = CreateSettings(new WorkspaceSettings());
+        Check(reopened.SelectedCategory == SettingsCategory.Toolbar && SettingsWindow.LastSelectedCategory == SettingsCategory.Toolbar,
+            "Settings did not reopen on the last selected category.");
+        reopened.Close();
+        Console.WriteLine("PASS Settings remembers the last selected category");
+
+        // One Save commits every category; inputs are never mutated before Save.
+        var directory = Path.Combine(Path.GetTempPath(), "NmtUnifiedSettings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var puttyPath = Path.Combine(directory, "putty.exe");
+            File.WriteAllBytes(puttyPath, []);
+            var sourceSettings = new WorkspaceSettings { PuttyPath = puttyPath, Theme = "Light", ConfirmBeforeClosingSessions = true };
+            var sourcePreferences = new ShellPreferences
+            {
+                ConfirmQuitWithOpenSessions = true,
+                ShowTabCloseButtons = true,
+                ToolbarCommandIds = [ShellCommandIds.ToolsSettings],
+            };
+            var cancelled = CreateSettings(sourceSettings, sourcePreferences, SettingsCategory.Appearance);
+            Named<CheckBox>(cancelled, "ShowTabCloseButtonsCheckBox").IsChecked = false;
+            Named<CheckBox>(cancelled, "ConfirmCloseCheck").IsChecked = false;
+            cancelled.Close();
+            Check(sourceSettings.ConfirmBeforeClosingSessions && sourcePreferences.ShowTabCloseButtons,
+                "Cancelling Settings changed the source settings.");
+
+            var settings = CreateSettings(sourceSettings, sourcePreferences, SettingsCategory.General);
+            var themes = Named<ListBox>(settings, "ThemeListBox");
+            themes.SelectedItem = themes.Items.OfType<ListBoxItem>().Single(item => (string)item.Tag == "Dark");
+            Named<CheckBox>(settings, "ConfirmCloseCheck").IsChecked = false;
+            Named<CheckBox>(settings, "ConfirmQuitCheckBox").IsChecked = false;
+            Named<CheckBox>(settings, "ShowTabCloseButtonsCheckBox").IsChecked = false;
+            var hotkeys = Named<HotkeysEditor>(settings, "HotkeysEditorControl");
+            hotkeys.Rows.Single(row => row.Action == HotkeyAction.NextSession).Gesture = "Ctrl+Alt+F11";
+            AutomationButton(settings, "ToolbarActionsRestoreDefaultsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            AcceptModal(settings, () => AutomationButton(settings, "SettingsSaveButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+            Check(settings.Settings.Theme == "Dark" && !settings.Settings.ConfirmBeforeClosingSessions &&
+                !settings.ShellPreferences.ConfirmQuitWithOpenSessions && !settings.ShellPreferences.ShowTabCloseButtons &&
+                settings.Settings.Hotkeys[HotkeyAction.NextSession].Contains("F11", StringComparison.Ordinal) &&
+                settings.ShellPreferences.ToolbarCommandIds.SequenceEqual(ToolbarCommandDefaults.Create()) &&
+                settings.Settings.ShowServerTree == settings.ShellPreferences.ShowSidebar,
+                "One Save did not commit every Settings category.");
+            Check(sourceSettings.Theme == "Light" && sourceSettings.ConfirmBeforeClosingSessions &&
+                sourcePreferences.ConfirmQuitWithOpenSessions && sourcePreferences.ToolbarCommandIds.Count == 1,
+                "Saving Settings mutated the caller's settings before the workspace transaction.");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+        Console.WriteLine("PASS one Settings Save commits every category without mutating the source");
+
+        // Each existing entry point opens the unified window on its category.
+        var document = new WorkspaceDocument { ShellPreferences = new ShellPreferences { ConfirmQuitWithOpenSessions = false } };
+        var main = new MainWindow(new MemoryStore(), document, false);
+        main.Show();
+        try
+        {
+            foreach (var (handler, expected) in new[]
+            {
+                ("ShellSettings_Click", SettingsCategory.Appearance),
+                ("Hotkeys_Click", SettingsCategory.Hotkeys),
+                ("ToolbarActions_Click", SettingsCategory.Toolbar),
+                ("Settings_Click", SettingsCategory.Toolbar),
+            })
+            {
+                SettingsCategory? opened = null;
+                main.Dispatcher.BeginInvoke(() =>
+                {
+                    var open = Application.Current.Windows.OfType<SettingsWindow>().SingleOrDefault();
+                    opened = open?.SelectedCategory;
+                    open?.Close();
+                }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                typeof(MainWindow).GetMethod(handler, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(main, [main, new RoutedEventArgs()]);
+                Check(opened == expected, $"{handler} opened Settings on {opened?.ToString() ?? "nothing"} instead of {expected}.");
+            }
+        }
+        finally
+        {
+            main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            main.Close();
+            main.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        }
+        Console.WriteLine("PASS Appearance, Hotkeys, Toolbar and Settings entry points open the unified window on their category");
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
+    }
+
+    private static FrameworkElement? FindAncestorPage(SettingsWindow window, DependencyObject element)
+    {
+        var pages = Enum.GetValues<SettingsCategory>().Select(window.GetCategoryPage).ToArray();
+        for (var current = element; current is not null; current = LogicalTreeHelper.GetParent(current))
+            if (current is FrameworkElement page && pages.Contains(page)) return page;
+        return null;
     }
 
     private static void AcceptModal(Window window, Action accept)

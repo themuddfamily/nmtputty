@@ -504,7 +504,7 @@ internal static partial class Program
             desktop,
             applicationProcessId,
             mainWindow,
-            "Hotkeys",
+            "Settings",
             timeout);
         var editor = await WaitForAutomationElementByIdAsync(
             dialog,
@@ -536,7 +536,7 @@ internal static partial class Program
             valuePattern.SetValue(replacementBinding);
             var save = await WaitForAutomationElementByIdAsync(
                 dialog,
-                "HotkeysSaveButton",
+                "SettingsSaveButton",
                 ControlType.Button,
                 timeout);
             InvokeAutomationElement(save);
@@ -545,7 +545,7 @@ internal static partial class Program
         {
             var cancel = await WaitForAutomationElementByIdAsync(
                 dialog,
-                "HotkeysCancelButton",
+                "SettingsCancelButton",
                 ControlType.Button,
                 timeout);
             InvokeAutomationElement(cancel);

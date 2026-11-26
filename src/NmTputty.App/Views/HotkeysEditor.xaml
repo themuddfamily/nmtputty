@@ -1,0 +1,53 @@
+<UserControl x:Class="NmTputty.App.Views.HotkeysEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.AutomationId="HotkeysEditor"
+             AutomationProperties.Name="Application hotkeys">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top"
+                   Margin="0,0,0,14"
+                   Foreground="{DynamicResource MutedTextBrush}"
+                   TextWrapping="Wrap"
+                   Text="Hotkeys operate only while NMT PuTTY or one of its attached PuTTY sessions is in the foreground. Leave a value blank to disable it." />
+
+        <Button DockPanel.Dock="Bottom"
+                Width="120"
+                Margin="0,12,0,0"
+                HorizontalAlignment="Left"
+                Content="Restore defaults"
+                AutomationProperties.AutomationId="RestoreDefaultHotkeysButton"
+                AutomationProperties.Name="Restore default hotkeys"
+                Click="Defaults_Click" />
+
+        <DataGrid x:Name="HotkeyGrid"
+                  AutomationProperties.AutomationId="HotkeyGrid"
+                  AutomationProperties.Name="Application hotkey bindings"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  HeadersVisibility="Column"
+                  GridLinesVisibility="Horizontal"
+                  Background="{DynamicResource SurfaceBrush}"
+                  Foreground="{DynamicResource TextBrush}"
+                  RowBackground="{DynamicResource SurfaceBrush}"
+                  AlternatingRowBackground="{DynamicResource SurfaceAltBrush}"
+                  BorderBrush="{DynamicResource BorderBrush}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Width="*"
+                                    Header="Action"
+                                    IsReadOnly="True"
+                                    Binding="{Binding DisplayName}" />
+                <DataGridTemplateColumn Width="220" Header="Hotkey">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <TextBox Margin="4,2"
+                                     Text="{Binding Gesture, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.AutomationId="{Binding EditorAutomationId}"
+                                     AutomationProperties.Name="{Binding EditorAutomationName}" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

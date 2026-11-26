@@ -1,16 +1,22 @@
 <Window x:Class="NmTputty.App.Views.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:NmTputty.App.Views"
         Style="{StaticResource AppWindowStyle}"
         Title="Settings"
-        Width="610"
-        Height="680"
-        ResizeMode="NoResize"
+        Width="920"
+        Height="660"
+        MinWidth="820"
+        MinHeight="520"
+        ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
-    <DockPanel Margin="22">
+        ShowInTaskbar="False"
+        AutomationProperties.AutomationId="SettingsWindow"
+        AutomationProperties.Name="Settings"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Bottom"
-                    Margin="0,20,0,0"
+                    Margin="0,16,0,0"
                     HorizontalAlignment="Right"
                     Orientation="Horizontal">
             <Button Width="90"
@@ -22,133 +28,398 @@
                     Content="Save"
                     IsDefault="True"
                     AutomationProperties.AutomationId="SettingsSaveButton"
+                    AutomationProperties.HelpText="Save changes from every settings category."
                     Click="Save_Click" />
         </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-                <TextBlock Margin="0,0,0,16" FontSize="20" FontWeight="SemiBold" Text="Application settings" />
-                <TextBlock Margin="0,0,0,6"
-                           FontWeight="SemiBold"
-                           Text="Terminal executables" />
-                <Border Margin="0,0,0,18"
-                        Padding="10"
-                        Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="5">
-                    <ScrollViewer MaxHeight="150"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  VerticalScrollBarVisibility="Auto">
-                        <ItemsControl x:Name="TerminalExecutableItems">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="0,0,0,10">
-                                        <TextBlock Margin="0,0,0,5"
-                                                   Text="{Binding Label}" />
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="8" />
-                                                <ColumnDefinition Width="90" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox MaxLength="32768"
-                                                     Text="{Binding ExecutablePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                     AutomationProperties.Name="{Binding Label}"
-                                                     AutomationProperties.AutomationId="{Binding PathAutomationId}" />
-                                            <Button Grid.Column="2"
-                                                    Tag="{Binding}"
-                                                    Content="Browse…"
-                                                    AutomationProperties.AutomationId="{Binding BrowseAutomationId}"
-                                                    Click="BrowseBackend_Click" />
-                                        </Grid>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Border>
 
-                <TextBlock Margin="0,0,0,6" Text="Theme" />
-                <StackPanel Margin="0,0,0,18" Orientation="Horizontal">
-                    <ComboBox x:Name="ThemeCombo"
-                              Width="180"
-                              AutomationProperties.Name="Application theme"
-                              AutomationProperties.AutomationId="ApplicationThemeComboBox" />
-                    <Button Margin="8,0,0,0"
-                            Content="Customize…"
-                            Click="CustomizeTheme_Click" />
-                </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190" />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-                <CheckBox x:Name="ConfirmCloseCheck"
-                          Margin="0,0,0,10"
-                          Content="Confirm before closing individual sessions" />
-                <CheckBox x:Name="RestoreSessionsCheck"
-                          Margin="0,0,0,10"
-                          Content="Restore saved open sessions on next start" />
-                <CheckBox x:Name="SaveProgramLayoutCheck" Margin="0,0,0,10"
-                          Content="Remember window and terminal layouts"
-                          AutomationProperties.Name="Save program layout independently of open sessions" />
-                <CheckBox x:Name="CloseTabsCheck"
-                          Margin="0,0,0,10"
-                          Content="Close a tab after a normal PuTTY exit" />
-                <CheckBox x:Name="CloseUnexpectedTabsCheck"
-                          Margin="0,0,0,10"
-                          Content="Close a tab after an unexpected exit when reconnect is off" />
+            <ListBox x:Name="CategoryList"
+                     Grid.Column="0"
+                     Padding="3"
+                     Background="{DynamicResource SurfaceAltBrush}"
+                     BorderBrush="{DynamicResource BorderBrush}"
+                     SelectionMode="Single"
+                     AutomationProperties.AutomationId="SettingsCategoryList"
+                     AutomationProperties.Name="Settings categories"
+                     AutomationProperties.HelpText="Use the arrow keys to choose a category. Control+Tab moves to the next category from anywhere in this window."
+                     SelectionChanged="CategoryList_SelectionChanged">
+                <ListBoxItem Content="General"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.General}"
+                             AutomationProperties.AutomationId="SettingsCategoryGeneral" />
+                <ListBoxItem Content="Appearance"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.Appearance}"
+                             AutomationProperties.AutomationId="SettingsCategoryAppearance" />
+                <ListBoxItem Content="Sessions &amp; reconnect"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.Sessions}"
+                             AutomationProperties.AutomationId="SettingsCategorySessions" />
+                <ListBoxItem Content="Hotkeys"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.Hotkeys}"
+                             AutomationProperties.AutomationId="SettingsCategoryHotkeys" />
+                <ListBoxItem Content="Toolbar"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.Toolbar}"
+                             AutomationProperties.AutomationId="SettingsCategoryToolbar" />
+                <ListBoxItem Content="Terminal"
+                             Padding="8,7"
+                             Tag="{x:Static views:SettingsCategory.Terminal}"
+                             AutomationProperties.AutomationId="SettingsCategoryTerminal" />
+            </ListBox>
 
-                <TextBlock Margin="0,8,0,6"
-                           FontWeight="SemiBold"
-                           Text="Automatic reconnect limits" />
-                <CheckBox x:Name="GlobalReconnectCheck" Margin="0,0,0,10"
-                          Content="Use fixed-interval reconnect for every server"
-                          AutomationProperties.Name="Global fixed-interval automatic reconnect" />
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                    <TextBlock Text="Fixed interval:" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBox x:Name="GlobalReconnectIntervalText" Width="80"
-                             AutomationProperties.Name="Global reconnect interval in seconds" />
-                    <TextBlock Text="seconds (0.25–3600)" VerticalAlignment="Center" Margin="8,0,0,0" />
-                </StackPanel>
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="70" />
-                        <ColumnDefinition Width="24" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Margin="0,0,8,0"
-                               VerticalAlignment="Center"
-                               Text="Attempts:" />
-                    <TextBox x:Name="ReconnectAttemptsText"
-                             Grid.Column="1"
-                             MaxLength="2"
-                             VerticalContentAlignment="Center" />
-                    <TextBlock Grid.Column="3"
-                               Margin="0,0,8,0"
-                               VerticalAlignment="Center"
-                               Text="Initial delay:" />
-                    <TextBox x:Name="ReconnectDelayText"
-                             Grid.Column="4"
-                             MaxLength="8"
-                             VerticalContentAlignment="Center" />
-                    <TextBlock Grid.Column="5"
-                               Margin="8,0,0,0"
-                               VerticalAlignment="Center"
-                               Text="seconds" />
-                </Grid>
+            <Grid x:Name="PageHost"
+                  Grid.Column="2">
 
-                <Border Margin="0,12,0,0"
-                        Padding="12"
-                        Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="5">
-                    <TextBlock x:Name="CredentialProviderDescriptionText"
-                               Foreground="{DynamicResource MutedTextBrush}"
-                               TextWrapping="Wrap" />
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                <!-- General -->
+                <ScrollViewer x:Name="GeneralPage"
+                              Visibility="Collapsed"
+                              Focusable="False"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.AutomationId="SettingsGeneralPage"
+                              AutomationProperties.Name="General settings">
+                    <StackPanel>
+                        <TextBlock Margin="0,0,0,16" FontSize="20" FontWeight="SemiBold" Text="General" />
+                        <GroupBox Header="Startup and layout"
+                                  Margin="0,0,0,12">
+                            <StackPanel Margin="12">
+                                <CheckBox x:Name="RestoreSessionsCheck"
+                                          Margin="0,0,0,10"
+                                          Content="Restore saved open sessions on next start" />
+                                <CheckBox x:Name="SaveProgramLayoutCheck"
+                                          Content="Remember window and terminal layouts"
+                                          AutomationProperties.Name="Save program layout independently of open sessions" />
+                            </StackPanel>
+                        </GroupBox>
+                        <GroupBox Header="Credential storage">
+                            <TextBlock x:Name="CredentialProviderDescriptionText"
+                                       Margin="12"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Appearance -->
+                <ScrollViewer x:Name="AppearancePage"
+                              Visibility="Collapsed"
+                              Focusable="False"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.AutomationId="SettingsAppearancePage"
+                              AutomationProperties.Name="Appearance settings">
+                    <StackPanel>
+                        <TextBlock Margin="0,0,0,8" FontSize="20" FontWeight="SemiBold" Text="Appearance" />
+                        <TextBlock Margin="0,0,0,16"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   Text="Choose the workspace theme and which parts of the application are visible."
+                                   TextWrapping="Wrap" />
+
+                        <GroupBox Header="Theme"
+                                  Margin="0,0,0,12">
+                            <StackPanel Margin="12">
+                                <ListBox x:Name="ThemeListBox"
+                                         Width="220"
+                                         HorizontalAlignment="Left"
+                                         AutomationProperties.Name="Application theme"
+                                         AutomationProperties.AutomationId="AppearanceThemeListBox"
+                                         SelectionMode="Single">
+                                    <ListBoxItem Content="System"
+                                                 Tag="System"
+                                                 AutomationProperties.AutomationId="AppearanceThemeSystem" />
+                                    <ListBoxItem Content="Light"
+                                                 Tag="Light"
+                                                 AutomationProperties.AutomationId="AppearanceThemeLight" />
+                                    <ListBoxItem Content="Dark"
+                                                 Tag="Dark"
+                                                 AutomationProperties.AutomationId="AppearanceThemeDark" />
+                                    <ListBoxItem Content="Custom"
+                                                 Tag="Custom"
+                                                 AutomationProperties.AutomationId="AppearanceThemeCustom" />
+                                </ListBox>
+                                <Button Margin="0,10,0,0"
+                                        Padding="12,4"
+                                        HorizontalAlignment="Left"
+                                        Content="Customize…"
+                                        AutomationProperties.AutomationId="AppearanceCustomizeThemeButton"
+                                        AutomationProperties.Name="Customize the custom theme colours"
+                                        Click="CustomizeTheme_Click" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Application chrome"
+                                  Margin="0,0,0,12">
+                            <StackPanel Margin="12">
+                                <CheckBox x:Name="ShowStartPageCheckBox"
+                                          Margin="0,0,0,8"
+                                          Content="Show the start page" />
+                                <CheckBox x:Name="ShowToolbarCheckBox"
+                                          Margin="0,0,0,8"
+                                          Content="Show the toolbar" />
+                                <CheckBox x:Name="ShowMainMenuCheckBox"
+                                          Margin="0,0,0,8"
+                                          Content="Show the main menu" />
+                                <CheckBox x:Name="ShowSessionNavigatorCheckBox"
+                                          Margin="0,0,0,8"
+                                          Content="Show the session navigator" />
+                                <CheckBox x:Name="ShowTabCloseButtonsCheckBox"
+                                          AutomationProperties.AutomationId="AppearanceShowTabCloseButtons"
+                                          Content="Show close buttons on tabs" />
+                                <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+                                    <TextBlock Margin="0,0,12,0"
+                                               VerticalAlignment="Center"
+                                               Text="Tab position:" />
+                                    <ComboBox x:Name="TabPlacementComboBox"
+                                              Width="140"
+                                              AutomationProperties.Name="Session tab position" />
+                                </StackPanel>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Server sidebar"
+                                  Margin="0,0,0,12">
+                            <Grid Margin="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <CheckBox x:Name="ShowSidebarCheckBox"
+                                          Grid.Row="0"
+                                          Grid.Column="0"
+                                          Grid.ColumnSpan="2"
+                                          Margin="0,0,0,10"
+                                          Content="Show the server sidebar" />
+
+                                <TextBlock Grid.Row="1"
+                                           Grid.Column="0"
+                                           Margin="0,0,12,10"
+                                           VerticalAlignment="Center"
+                                           Text="Position:" />
+                                <ComboBox x:Name="SidebarPlacementComboBox"
+                                          Grid.Row="1"
+                                          Grid.Column="1"
+                                          Margin="0,0,0,10"
+                                          MinWidth="140"
+                                          HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Server sidebar position" />
+
+                                <TextBlock Grid.Row="2"
+                                           Grid.Column="0"
+                                           Margin="0,0,12,0"
+                                           VerticalAlignment="Center"
+                                           Text="Width:" />
+                                <TextBox x:Name="SidebarWidthTextBox"
+                                         Grid.Row="2"
+                                         Grid.Column="1"
+                                         Width="100"
+                                         HorizontalAlignment="Left"
+                                         AutomationProperties.Name="Server sidebar width"
+                                         ToolTip="Width in device-independent pixels" />
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Header="Server tree">
+                            <Grid Margin="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0"
+                                           Grid.Column="0"
+                                           Margin="0,0,12,10"
+                                           VerticalAlignment="Center"
+                                           Text="Sort:" />
+                                <ComboBox x:Name="TreeSortComboBox"
+                                          Grid.Row="0"
+                                          Grid.Column="1"
+                                          Margin="0,0,0,10"
+                                          MinWidth="180"
+                                          HorizontalAlignment="Left"
+                                          AutomationProperties.Name="Server tree sort order" />
+
+                                <CheckBox x:Name="SortFoldersFirstCheckBox"
+                                          Grid.Row="1"
+                                          Grid.Column="0"
+                                          Grid.ColumnSpan="2"
+                                          Content="Show folders before profiles" />
+                            </Grid>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Sessions & reconnect -->
+                <ScrollViewer x:Name="SessionsPage"
+                              Visibility="Collapsed"
+                              Focusable="False"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.AutomationId="SettingsSessionsPage"
+                              AutomationProperties.Name="Sessions and reconnect settings">
+                    <StackPanel>
+                        <TextBlock Margin="0,0,0,16" FontSize="20" FontWeight="SemiBold" Text="Sessions &amp; reconnect" />
+
+                        <GroupBox Header="Closing and exit"
+                                  Margin="0,0,0,12">
+                            <StackPanel Margin="12">
+                                <CheckBox x:Name="ConfirmCloseCheck"
+                                          Margin="0,0,0,10"
+                                          Content="Confirm before closing individual sessions" />
+                                <CheckBox x:Name="ConfirmQuitCheckBox"
+                                          Margin="0,0,0,10"
+                                          Content="Ask before quitting with open sessions" />
+                                <CheckBox x:Name="CloseTabsCheck"
+                                          Margin="0,0,0,10"
+                                          Content="Close a tab after a normal PuTTY exit" />
+                                <CheckBox x:Name="CloseUnexpectedTabsCheck"
+                                          Content="Close a tab after an unexpected exit when reconnect is off" />
+                                <TextBlock Margin="0,10,0,0"
+                                           Foreground="{DynamicResource MutedTextBrush}"
+                                           Text="Attached terminals are detached or left open when quitting; they are never terminated by these settings."
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Automatic reconnect">
+                            <StackPanel Margin="12">
+                                <CheckBox x:Name="GlobalReconnectCheck"
+                                          Margin="0,0,0,10"
+                                          Content="Use fixed-interval reconnect for every server"
+                                          AutomationProperties.Name="Global fixed-interval automatic reconnect" />
+                                <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                                    <TextBlock Margin="0,0,8,0"
+                                               VerticalAlignment="Center"
+                                               Text="Fixed interval:" />
+                                    <TextBox x:Name="GlobalReconnectIntervalText"
+                                             Width="80"
+                                             AutomationProperties.Name="Global reconnect interval in seconds" />
+                                    <TextBlock Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Text="seconds (0.25–3600)" />
+                                </StackPanel>
+                                <TextBlock Margin="0,0,0,6"
+                                           FontWeight="SemiBold"
+                                           Text="Reconnect limits" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="70" />
+                                        <ColumnDefinition Width="24" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"
+                                               Text="Attempts:" />
+                                    <TextBox x:Name="ReconnectAttemptsText"
+                                             Grid.Column="1"
+                                             MaxLength="2"
+                                             VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="Reconnect attempts" />
+                                    <TextBlock Grid.Column="3"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"
+                                               Text="Initial delay:" />
+                                    <TextBox x:Name="ReconnectDelayText"
+                                             Grid.Column="4"
+                                             MaxLength="8"
+                                             VerticalContentAlignment="Center"
+                                             AutomationProperties.Name="Initial reconnect delay in seconds" />
+                                    <TextBlock Grid.Column="5"
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Text="seconds" />
+                                </Grid>
+                            </StackPanel>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Hotkeys -->
+                <DockPanel x:Name="HotkeysPage"
+                           Visibility="Collapsed"
+                           AutomationProperties.AutomationId="SettingsHotkeysPage"
+                           AutomationProperties.Name="Hotkey settings">
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontSize="20" FontWeight="SemiBold" Text="Hotkeys" />
+                    <views:HotkeysEditor x:Name="HotkeysEditorControl" />
+                </DockPanel>
+
+                <!-- Toolbar -->
+                <DockPanel x:Name="ToolbarPage"
+                           Visibility="Collapsed"
+                           AutomationProperties.AutomationId="SettingsToolbarPage"
+                           AutomationProperties.Name="Toolbar settings">
+                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" FontSize="20" FontWeight="SemiBold" Text="Toolbar" />
+                    <views:ToolbarActionsEditor x:Name="ToolbarActionsEditorControl" />
+                </DockPanel>
+
+                <!-- Terminal -->
+                <ScrollViewer x:Name="TerminalPage"
+                              Visibility="Collapsed"
+                              Focusable="False"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              AutomationProperties.AutomationId="SettingsTerminalPage"
+                              AutomationProperties.Name="Terminal settings">
+                    <StackPanel>
+                        <TextBlock Margin="0,0,0,8" FontSize="20" FontWeight="SemiBold" Text="Terminal" />
+                        <TextBlock Margin="0,0,0,16"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   Text="Choose the terminal programs used to open sessions. Leave an optional path empty to use automatic discovery."
+                                   TextWrapping="Wrap" />
+                        <GroupBox Header="Terminal executables">
+                            <ItemsControl x:Name="TerminalExecutableItems"
+                                          Margin="12"
+                                          Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10">
+                                            <TextBlock Margin="0,0,0,5"
+                                                       Text="{Binding Label}" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="90" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox MaxLength="32768"
+                                                         Text="{Binding ExecutablePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         AutomationProperties.Name="{Binding Label}"
+                                                         AutomationProperties.AutomationId="{Binding PathAutomationId}" />
+                                                <Button Grid.Column="2"
+                                                        Tag="{Binding}"
+                                                        Content="Browse…"
+                                                        AutomationProperties.AutomationId="{Binding BrowseAutomationId}"
+                                                        Click="BrowseBackend_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </GroupBox>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
     </DockPanel>
 </Window>

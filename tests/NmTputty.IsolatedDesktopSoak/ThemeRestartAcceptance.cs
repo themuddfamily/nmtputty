@@ -307,7 +307,7 @@ internal static partial class Program
             palette);
         var cancel = await WaitForAutomationElementByIdAsync(
             appearanceWindow,
-            "AppearanceCancelButton",
+            "SettingsCancelButton",
             ControlType.Button,
             LaunchTimeout);
         InvokeAutomationElement(cancel);
@@ -338,7 +338,7 @@ internal static partial class Program
         SelectAutomationElement(item);
         var save = await WaitForAutomationElementByIdAsync(
             appearanceWindow,
-            "AppearanceSaveButton",
+            "SettingsSaveButton",
             ControlType.Button,
             timeout);
         InvokeAutomationElement(save);
@@ -375,7 +375,7 @@ internal static partial class Program
                     window.ProcessId == applicationProcessId &&
                     window.Handle != mainWindow &&
                     window.Visible &&
-                    window.Title == "Application appearance");
+                    window.Title == "Settings");
             if (dialog is not null)
             {
                 return dialog.Handle;

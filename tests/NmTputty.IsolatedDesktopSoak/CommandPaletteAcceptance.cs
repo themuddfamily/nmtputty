@@ -181,7 +181,7 @@ internal static partial class Program
                 desktop,
                 app.Id,
                 mainWindow,
-                "Application appearance",
+                "Settings",
                 LaunchTimeout);
             evidence.AppearanceDialogHandle =
                 NativeMethods.FormatHandle(appearance);
@@ -193,7 +193,7 @@ internal static partial class Program
             var appearanceCancel =
                 await WaitForAutomationElementByIdAsync(
                     appearance,
-                    "AppearanceCancelButton",
+                    "SettingsCancelButton",
                     ControlType.Button,
                     LaunchTimeout);
             InvokeAutomationElement(appearanceCancel);
